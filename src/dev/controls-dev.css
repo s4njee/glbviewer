@@ -1,0 +1,66 @@
+.controls-dev {
+  padding: 24px;
+  font-family: var(--font-ui);
+  color: var(--text-primary);
+  background: var(--app-bg);
+  min-height: 100vh;
+  user-select: none;
+}
+
+.controls-dev h1 {
+  font-size: 16px;
+}
+
+.controls-dev h2 {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.11em;
+  color: var(--section-heading);
+}
+
+.controls-dev section {
+  margin: 16px 0;
+  padding: 12px;
+  border: 1px solid var(--divider);
+  background: var(--panel);
+  max-width: 320px;
+}
+
+.controls-dev label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 10.5px;
+  color: var(--label);
+  margin: 8px 0;
+}
+
+.controls-dev label input[type='range'] {
+  width: 180px;
+}
+
+.controls-dev .hover-demo::-webkit-slider-thumb {
+  background: var(--accent);
+}
+
+.controls-dev .hover-demo::-moz-range-thumb {
+  background: var(--accent);
+}
+
+.controls-dev .focus-demo:focus-visible {
+  outline: 1px solid var(--accent);
+}
+
+.controls-dev .scroll-box {
+  height: 160px;
+  overflow-y: scroll;
+  border: 1px solid var(--divider);
+  padding: 8px;
+}
+
+.controls-dev .scroll-box p {
+  margin: 4px 0;
+  font-size: 10.5px;
+  color: var(--text-secondary);
+}

@@ -1,0 +1,39 @@
+.segmented {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-4);
+  padding: 3px;
+  background: var(--input);
+}
+
+.chip {
+  flex: 1 1 0;
+  padding: 4px 2px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-2);
+  background: var(--chip-off);
+  color: #8d949e;
+  font-family: var(--font-ui);
+  font-size: 9.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  text-align: center;
+}
+
+.chip:hover {
+  color: var(--text-secondary);
+}
+
+.chip-active {
+  background: var(--accent);
+  color: var(--accent-chip-text);
+  border-color: var(--accent);
+}
+
+.chip:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}

@@ -1,0 +1,141 @@
+/* Reset, root grid shell, and app-wide base styles. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  height: 100%;
+}
+
+body {
+  font-family: var(--font-ui);
+  font-size: 12px;
+  color: var(--text-primary);
+  background: var(--app-bg);
+}
+
+#root {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-rows: 38px 1fr 24px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.shell-middle {
+  display: grid;
+  grid-template-columns: 238px 1fr 292px;
+  min-height: 0;
+  min-width: 0;
+}
+
+.shell-middle > * {
+  min-height: 0;
+  min-width: 0;
+}
+
+.shell-panel {
+  background: var(--panel);
+  border: 1px solid var(--divider);
+  border-top: 0;
+  border-bottom: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.shell-viewport {
+  background: var(--viewport);
+}
+
+.shell-footer {
+  background: var(--panel);
+  border-top: 1px solid var(--divider);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+  font-size: 10px;
+  color: var(--muted);
+  font-family: var(--font-mono);
+}
+
+.shell-header {
+  background: var(--panel);
+  border-bottom: 1px solid var(--divider);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+}
+
+.shell-header .brand {
+  font-weight: 500;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  margin-right: 12px;
+}
+
+.header-btn {
+  background: var(--button);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-3);
+  color: var(--text-secondary);
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  padding: 3px 10px;
+  cursor: pointer;
+}
+
+.header-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.header-filename {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--label);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.panel-title {
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.11em;
+  color: var(--section-heading);
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--divider);
+}
+
+.panel-empty {
+  padding: 12px 8px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.viewport-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.footer-legend {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--muted);
+}

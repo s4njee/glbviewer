@@ -1,0 +1,78 @@
+.tree-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding-right: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tree-row:hover {
+  background: var(--input);
+}
+
+.tree-row-selected {
+  background: var(--accent-selected-row);
+}
+
+.tree-dot {
+  width: 5px;
+  height: 5px;
+  flex-shrink: 0;
+  background: var(--accent);
+}
+
+.tree-dot-group {
+  background: #4d545d;
+}
+
+.tree-name {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  color: #c8ced6;
+}
+
+.tree-name-hidden {
+  color: #5b626c;
+}
+
+.tree-tris {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--label);
+}
+
+.tree-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  font-size: 11px;
+  line-height: 1;
+  color: #7d848e;
+}
+
+.tree-icon:hover {
+  color: var(--text-primary);
+}
+
+.tree-icon-active {
+  color: var(--accent);
+}
+
+.tree-icon:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}

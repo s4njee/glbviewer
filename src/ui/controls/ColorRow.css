@@ -1,0 +1,59 @@
+.color-row {
+  display: grid;
+  grid-template-columns: 60px 20px 1fr;
+  gap: 7px;
+  align-items: center;
+  height: 20px;
+}
+
+.color-label {
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  color: var(--label);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.color-swatch {
+  display: inline-flex;
+}
+
+.color-swatch input[type='color'] {
+  width: 16px;
+  height: 16px;
+}
+
+.color-hex {
+  justify-self: start;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-secondary);
+  text-align: left;
+}
+
+.color-hex:hover {
+  color: var(--text-primary);
+}
+
+.color-hex:focus-visible,
+.color-text:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.color-text {
+  height: 18px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-2);
+  background: var(--input);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 0 4px;
+  outline: none;
+}

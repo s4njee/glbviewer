@@ -1,0 +1,1206 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet data-dc-atomics>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<script type="importmap">
+{"imports":{"three":"https://unpkg.com/three@0.184.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.184.0/examples/jsm/"}}
+</script>
+<style>
+html,body{margin:0;padding:0;background:#131519;overflow:hidden}
+a{color:oklch(0.70 0.13 250)}a:hover{color:oklch(0.80 0.11 250)}
+::-webkit-scrollbar{width:9px;height:9px}::-webkit-scrollbar-thumb{background:#31363e;border-radius:5px}::-webkit-scrollbar-track{background:transparent}
+input[type=range]{-webkit-appearance:none;appearance:none;height:14px;background:transparent;cursor:ew-resize}
+input[type=range]::-webkit-slider-runnable-track{height:3px;border-radius:2px;background:#31363e}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:10px;height:10px;margin-top:-3.5px;border-radius:50%;background:#cdd3db;border:0}
+input[type=range]:hover::-webkit-slider-thumb{background:oklch(0.72 0.13 250)}
+input[type=color]{-webkit-appearance:none;appearance:none;border:1px solid #333940;border-radius:3px;padding:0;background:transparent;cursor:pointer}
+input[type=color]::-webkit-color-swatch-wrapper{padding:1px}input[type=color]::-webkit-color-swatch{border:0;border-radius:2px}
+select{outline:none}
+</style>
+</helmet>
+<div ref="{{ rootRef }}" onDragOver="{{ h.dragOver }}" onDragLeave="{{ h.dragLeave }}" onDrop="{{ h.drop }}" style="position:fixed;inset:0;display:grid;grid-template-rows:38px 1fr 24px;background:#131519;color:#d6dae0;font-family:'IBM Plex Sans',Helvetica,sans-serif;-webkit-font-smoothing:antialiased;user-select:none">
+
+  <header style="display:flex;align-items:center;gap:10px;padding:0 10px;background:#191c21;border-bottom:1px solid #23272e">
+    <span style="font:600 11px/1 'IBM Plex Sans',sans-serif;letter-spacing:.14em;color:#e6e9ee">GLB<span style="color:oklch(0.68 0.13 250)">·</span>VIEW</span>
+    <span style="width:1px;height:16px;background:#2a2f37"></span>
+    <button onClick="{{ h.openFile }}" style="padding:4px 9px;border-radius:3px;border:1px solid #343a43;background:#22262c;color:#d6dae0;cursor:pointer;font:500 10.5px 'IBM Plex Sans',sans-serif">Open .glb</button>
+    <button onClick="{{ h.demo }}" style="padding:4px 9px;border-radius:3px;border:1px solid #2a2f37;background:transparent;color:#8b929c;cursor:pointer;font:500 10.5px 'IBM Plex Sans',sans-serif">Demo scene</button>
+    <span style="font:400 10.5px 'IBM Plex Mono',monospace;color:#767d88;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:280px">{{ fileName }}</span>
+    <span style="flex:1"></span>
+    <span style="font:500 9px 'IBM Plex Sans',sans-serif;letter-spacing:.1em;color:#5f6773">COMPARE</span>
+    <div style="display:flex;gap:2px;padding:2px;background:#22262c;border-radius:4px;border:1px solid #2a2f37">
+      <button onClick="{{ h.slotA }}" style="padding:3px 10px;border-radius:2px;border:0;cursor:pointer;font:600 10px 'IBM Plex Mono',monospace;background:{{ s.slotA.bg }};color:{{ s.slotA.fg }}">A</button>
+      <button onClick="{{ h.slotB }}" style="padding:3px 10px;border-radius:2px;border:0;cursor:pointer;font:600 10px 'IBM Plex Mono',monospace;background:{{ s.slotB.bg }};color:{{ s.slotB.fg }}">B</button>
+    </div>
+    <button onClick="{{ h.capture }}" style="padding:4px 9px;border-radius:3px;border:1px solid #2a2f37;background:transparent;color:#8b929c;cursor:pointer;font:500 10.5px 'IBM Plex Sans',sans-serif">Store here</button>
+    <span style="width:1px;height:16px;background:#2a2f37"></span>
+    <button onClick="{{ h.frame }}" style="padding:4px 9px;border-radius:3px;border:1px solid #2a2f37;background:transparent;color:#8b929c;cursor:pointer;font:500 10.5px 'IBM Plex Sans',sans-serif">Frame</button>
+    <button onClick="{{ h.shot }}" style="padding:4px 10px;border-radius:3px;border:1px solid oklch(0.42 0.09 250);background:oklch(0.34 0.07 250);color:#e4ebf6;cursor:pointer;font:500 10.5px 'IBM Plex Sans',sans-serif">Export PNG</button>
+  </header>
+
+  <div style="display:grid;grid-template-columns:238px 1fr 292px;min-height:0">
+
+    <aside style="display:flex;flex-direction:column;min-height:0;background:#191c21;border-right:1px solid #23272e">
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:7px 10px 5px">
+        <span style="font:600 9.5px/1 'IBM Plex Sans',sans-serif;letter-spacing:.11em;color:#8f96a1">SCENE GRAPH</span>
+        <button onClick="{{ h.showAll }}" style="background:transparent;border:0;cursor:pointer;font:400 9.5px 'IBM Plex Sans',sans-serif;color:#5f6773">show all</button>
+      </div>
+      <div style="flex:1;overflow:auto;min-height:0;padding:0 4px 8px">
+        <sc-for list="{{ tree }}" as="n" hint-placeholder-count="7">
+          <div onClick="{{ n.select }}" style="display:flex;align-items:center;gap:5px;height:20px;border-radius:3px;cursor:default;padding-right:4px;padding-left:{{ n.pad }};background:{{ n.st.bg }}">
+            <span style="width:5px;height:5px;flex:none;border-radius:1px;background:{{ n.st.dot }}"></span>
+            <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:400 10.5px/1 'IBM Plex Sans',sans-serif;color:{{ n.st.fg }}">{{ n.name }}</span>
+            <span style="font:400 8.5px 'IBM Plex Mono',monospace;color:#565d68">{{ n.tris }}</span>
+            <button onClick="{{ n.iso }}" style="width:14px;height:14px;flex:none;border:0;border-radius:2px;background:transparent;cursor:pointer;font:400 9px 'IBM Plex Mono',monospace;color:{{ n.st.isoFg }};padding:0">◎</button>
+            <button onClick="{{ n.vis }}" style="width:14px;height:14px;flex:none;border:0;border-radius:2px;background:transparent;cursor:pointer;font:400 9px 'IBM Plex Mono',monospace;color:{{ n.st.eye }};padding:0">●</button>
+          </div>
+        </sc-for>
+      </div>
+      <div style="border-top:1px solid #23272e;padding:8px 10px">
+        <div style="font:600 9.5px/1 'IBM Plex Sans',sans-serif;letter-spacing:.11em;color:#8f96a1;margin-bottom:6px">STATISTICS</div>
+        <div style="display:grid;grid-template-columns:1fr auto;gap:2px 8px;font:400 10px 'IBM Plex Mono',monospace;color:#767d88">
+          <span>triangles</span><span data-hud="tris" style="color:#c3c9d2">—</span>
+          <span>vertices</span><span data-hud="verts" style="color:#c3c9d2">—</span>
+          <span>draw calls</span><span data-hud="calls" style="color:#c3c9d2">—</span>
+          <span>meshes</span><span data-hud="meshes" style="color:#c3c9d2">—</span>
+          <span>materials</span><span data-hud="mats" style="color:#c3c9d2">—</span>
+          <span>textures</span><span data-hud="texs" style="color:#c3c9d2">—</span>
+          <span>file size</span><span data-hud="size" style="color:#c3c9d2">—</span>
+          <span>fps</span><span data-hud="fps" style="color:oklch(0.75 0.12 155)">—</span>
+        </div>
+      </div>
+      <div style="border-top:1px solid #23272e;padding:8px 10px 10px">
+        <div style="font:600 9.5px/1 'IBM Plex Sans',sans-serif;letter-spacing:.11em;color:#8f96a1;margin-bottom:6px">BOUNDING BOX</div>
+        <div style="display:grid;grid-template-columns:1fr auto;gap:2px 8px;font:400 10px 'IBM Plex Mono',monospace;color:#767d88">
+          <span>width&nbsp;&nbsp;x</span><span data-hud="dx" style="color:#c3c9d2">—</span>
+          <span>height y</span><span data-hud="dy" style="color:#c3c9d2">—</span>
+          <span>depth&nbsp;&nbsp;z</span><span data-hud="dz" style="color:#c3c9d2">—</span>
+          <span>diagonal</span><span data-hud="diag" style="color:#c3c9d2">—</span>
+        </div>
+      </div>
+    </aside>
+
+    <main style="position:relative;min-width:0;min-height:0;background:#0e1013">
+      <div ref="{{ stageRef }}" style="position:absolute;inset:0"></div>
+
+      <div style="position:absolute;left:10px;top:10px;display:flex;gap:4px">
+        <button onClick="{{ h.vFront }}" style="padding:3px 7px;border-radius:3px;border:1px solid #2c323a;cursor:pointer;font:500 9.5px 'IBM Plex Mono',monospace;background:rgba(22,25,30,.82);color:#9aa1ab">FRONT</button>
+        <button onClick="{{ h.vLeft }}" style="padding:3px 7px;border-radius:3px;border:1px solid #2c323a;cursor:pointer;font:500 9.5px 'IBM Plex Mono',monospace;background:rgba(22,25,30,.82);color:#9aa1ab">LEFT</button>
+        <button onClick="{{ h.vTop }}" style="padding:3px 7px;border-radius:3px;border:1px solid #2c323a;cursor:pointer;font:500 9.5px 'IBM Plex Mono',monospace;background:rgba(22,25,30,.82);color:#9aa1ab">TOP</button>
+        <button onClick="{{ h.vIso }}" style="padding:3px 7px;border-radius:3px;border:1px solid #2c323a;cursor:pointer;font:500 9.5px 'IBM Plex Mono',monospace;background:rgba(22,25,30,.82);color:#9aa1ab">ISO</button>
+      </div>
+
+      <div style="position:absolute;right:10px;top:10px;padding:3px 8px;border-radius:3px;background:rgba(22,25,30,.82);border:1px solid #2c323a;font:500 9.5px 'IBM Plex Mono',monospace;color:{{ slotColor }}">SLOT {{ slot }}</div>
+
+      <sc-if value="{{ hasClips }}" hint-placeholder-val="{{ false }}">
+        <div style="position:absolute;left:10px;right:10px;bottom:10px;display:flex;align-items:center;gap:9px;padding:6px 9px;border-radius:4px;background:rgba(20,23,28,.9);border:1px solid #2c323a;backdrop-filter:blur(6px)">
+          <button onClick="{{ h.play }}" style="width:24px;height:20px;border-radius:3px;border:1px solid #343a43;background:#22262c;color:#dfe4ea;cursor:pointer;font:400 9px 'IBM Plex Mono',monospace">{{ playIcon }}</button>
+          <select value="{{ v.clip }}" onChange="{{ h.clip }}" style="height:20px;border-radius:3px;border:1px solid #2c323a;background:#1b1f24;color:#c3c9d2;font:400 10px 'IBM Plex Sans',sans-serif;padding:0 4px;max-width:150px">
+            <sc-for list="{{ clips }}" as="c" hint-placeholder-count="2">
+              <option value="{{ c.i }}">{{ c.name }}</option>
+            </sc-for>
+          </select>
+          <input ref="{{ scrubRef }}" type="range" min="0" max="1000" step="1" defaultValue="0" onChange="{{ h.scrub }}" style="flex:1">
+          <span data-hud="atime" style="font:400 10px 'IBM Plex Mono',monospace;color:#9aa1ab;min-width:78px;text-align:right">0.00 / 0.00s</span>
+          <span style="font:400 9.5px 'IBM Plex Sans',sans-serif;color:#6b727d">speed</span>
+          <input type="range" min="0" max="2" step="0.05" value="{{ v.speed }}" onChange="{{ h.speed }}" style="width:64px">
+          <span style="font:400 10px 'IBM Plex Mono',monospace;color:#9aa1ab;width:30px">{{ l.speed }}</span>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ dragging }}" hint-placeholder-val="{{ false }}">
+        <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(14,16,19,.82);border:2px dashed oklch(0.58 0.11 250);font:500 13px 'IBM Plex Sans',sans-serif;color:#cfd6e2;pointer-events:none">Drop .glb / .gltf to load</div>
+      </sc-if>
+
+      <sc-if value="{{ empty }}" hint-placeholder-val="{{ false }}">
+        <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;pointer-events:none">
+          <div style="width:120px;height:82px;border:1px dashed #343a43;border-radius:4px;background:repeating-linear-gradient(135deg,#181b20 0 6px,#1c2026 6px 12px)"></div>
+          <div style="font:400 11px 'IBM Plex Mono',monospace;color:#5f6773">drop a .glb here — or load the demo scene</div>
+        </div>
+      </sc-if>
+    </main>
+
+    <aside style="min-height:0;overflow:auto;background:#191c21;border-left:1px solid #23272e">
+
+      <div style="border-bottom:1px solid #23272e">
+        <button onClick="{{ h.oEnv }}" style="width:100%;display:flex;align-items:center;justify-content:space-between;padding:8px 10px;background:transparent;border:0;cursor:pointer;font:600 9.5px 'IBM Plex Sans',sans-serif;letter-spacing:.11em;color:#9aa1ab"><span>ENVIRONMENT</span><span style="font:400 10px 'IBM Plex Mono',monospace;color:#565d68">{{ mark.env }}</span></button>
+        <sc-if value="{{ open.env }}" hint-placeholder-val="{{ true }}">
+          <div style="padding:0 10px 11px;display:flex;flex-direction:column;gap:6px">
+            <div style="display:flex;flex-wrap:wrap;gap:3px">
+              <button onClick="{{ h.envStudio }}" style="flex:1 1 44px;padding:4px 2px;border-radius:3px;border:1px solid #2c323a;cursor:pointer;font:500 9.5px 'IBM Plex Sans',sans-serif;background:{{ s.envStudio.bg }};color:{{ s.envStudio.fg }}">Studio</button>
+              <button onClick="{{ h.envSoftbox }}" style="flex:1 1 44px;padding:4px 2px;border-radius:3px;border:1px solid #2c323a;cursor:pointer;font:500 9.5px 'IBM Plex Sans',sans-serif;background:{{ s.envSoftbox.bg }};color:{{ s.envSoftbox.fg }}">Softbox</button>
+              <button onClick="{{ h.envSunset }}" style="flex:1 1 44px;padding:4px 2px;border-radius:3px;border:1px solid #2c323a;cursor:pointer;font:500 9.5px 'IBM Plex Sans',sans-serif;background:{{ s.envSunset.bg }};color:{{ s.envSunset.fg }}">Sunset</button>
+              <button onClick="{{ h.envOvercast }}" style="flex:1 1 44px;padding:4px 2px;border-radius:3px;border:1px solid #2c323a;cursor:pointer;font:500 9.5px 'IBM Plex Sans',sans-serif;background:{{ s.envOvercast.bg }};color:{{ s.envOvercast.fg }}">Overcast</button>
+              <button onClick="{{ h.envNight }}" style="flex:1 1 44px;padding:4px 2px;border-radius:3px;border:1px solid #2c323a;cursor:pointer;font:500 9.5px 'IBM Plex Sans',sans-serif;background:{{ s.envNight.bg }};color:{{ s.envNight.fg }}">Night</button>
+              <button onClick="{{ h.envNone }}" style="flex:1 1 44px;padding:4px 2px;border-radius:3px;border:1px solid #2c323a;cursor:pointer;font:500 9.5px 'IBM Plex Sans',sans-serif;background:{{ s.envNone.bg }};color:{{ s.envNone.fg }}">None</button>
+            </div>
+            <div style="display:grid;grid-template-columns:60px 1fr 38px;align-items:center;gap:7px">
+              <span style="font:400 10.5px 'IBM Plex Sans',sans-serif;color:#7f8792">Intensity</span>
+              <input type="range" min="0" max="4" step="0.02" value="{{ v.envInt }}" onChange="{{ h.envInt }}">
+              <span style="font:400 10px 'IBM Plex Mono',monospace;color:#b9bfc8;text-align:right">{{ l.envInt }}</span>
+            </div>
+            <div style="display:grid;grid-template-columns:60px 1fr 38px;align-items:center;gap:7px">
+              <span style="font:400 10.5px 'IBM Plex Sans',sans-serif;color:#7f8792">Rotation</span>
+              <input type="range" min="0" max="360" step="1" value="{{ v.envRot }}" onChange="{{ h.envRot }}">
+              <span style="font:400 10px 'IBM Plex Mono',monospace;color:#b9bfc8;text-align:right">{{ l.envRot }}</span>
+            </div>
+            <div style="height:1px;background:#23272e;margin:2px 0"></div>
+            <div style="display:flex;gap:3px">
+              <button onClick="{{ h.bgEnv }}" style="flex:1;padding:4px 2px;border-radius:3px;border:1px solid #2c323a;cursor:pointer;font:500 9.5px 'IBM Plex Sans',sans-serif;background:{{ s.bgEnv.bg }};color:{{ s.bgEnv.fg }}">Env</button>
+              <button onClick="{{ h.bgColor }}" style="flex:1;padding:4px 2px;border-radius:3px;border:1px solid #2c323a;cursor:pointer;font:500 9.5px 'IBM Plex Sans',sans-serif;background:{{ s.bgColor.bg }};color:{{ s.bgColor.fg }}">Color</button>
+              <button onClick="{{ h.bgGrad }}" style="flex:1;padding:4px 2px;border-radius:3px;border:1px solid #2c323a;cursor:pointer;font:500 9.5px 'IBM Plex Sans',sans-serif;background:{{ s.bgGrad.bg }};color:{{ s.bgGrad.fg }}">Studio&nbsp;cyc</button>
+            </div>
+            <div style="display:grid;grid-template-columns:60px 1fr 38px;align-items:center;gap:7px">
+              <span style="font:400 10.5px 'IBM Plex Sans',sans-serif;color:#7f8792">Backdrop</span>
+              <input type="color" value="{{ v.bgCol }}" onChange="{{ h.bgCol }}" style="width:100%;height:16px">
+              <span style="font:400 9px 'IBM Plex Mono',monospace;color:#767d88;text-align:right">{{ v.bgCol }}</span>
+            </div>
+            <div style="display:grid;grid-template-columns:60px 1fr 38px;align-items:center;gap:7px">
+              <span style="font:400 10.5px 'IBM Plex Sans',sans-serif;color:#7f8792">Blur</span>
+              <input type="range" min="0" max="1" step="0.01" value="{{ v.bgBlur }}" onChange="{{ h.bgBlur }}">
+              <span style="font:400 10px 'IBM Plex Mono',monospace;color:#b9bfc8;text-align:right">{{ l.bgBlur }}</span>
+            </div>
+          </div>
+        </sc-if>
+      </div>
+
+      <div style="border-bottom:1px solid #23272e">
+        <button onClick="{{ h.oLight }}" style="width:100%;display:flex;align-items:center;justify-content:space-between;padding:8px 10px;background:transparent;border:0;cursor:pointer;font:600 9.5px 'IBM Plex Sans',sans-serif;letter-spacing:.11em;color:#9aa1ab"><span>LIGHTING RIG</span><span style="font:400 10px 'IBM Plex Mono',monospace;color:#565d68">{{ mark.light }}</span></button>
+        <sc-if value="{{ open.light }}" hint-placeholder-val="{{ true }}">
+          <div style="padding:0 10px 11px;display:flex;flex-direction:column;gap:6px">
+            <div style="display:flex;flex-wrap:wrap;gap:3px">
+              <button onClick="{{ h.rigThree }}" style="flex:1 1 62px;padding:4px 2px;border-radius:3px;border:1px solid #2c323a;cursor:pointer;font:500 9.5px 'IBM Plex Sans',sans-serif;background:{{ s.rigThree.bg }};color:{{ s.rigThree.fg }}">Three-point</button>
+              <button onClick="{{ h.rigProduct }}" style="flex:1 1 62px;padding:4px 2px;border-radius:3px;border:1px solid #2c323a;cursor:pointer;font:500 9.5px 'IBM Plex Sans',sans-serif;background:{{ s.rigProduct.bg }};color:{{ s.rigProduct.fg }}">Product</button>
+              <button onClick="{{ h.rigTech }}" style="flex:1 1 62px;padding:4px 2px;border-radius:3px;border:1px solid #2c323a;cursor:pointer;font:500 9.5px 'IBM Plex Sans',sans-serif;background:{{ s.rigTech.bg }};color:{{ s.rigTech.fg }}">Technical</button>
+              <button onClick="{{ h.rigDay }}" style="flex:1 1 62px;padding:4px 2px;border-radius:3px;border:1px solid #2c323a;cursor:pointer;font:500 9.5px 'IBM Plex Sans',sans-serif;background:{{ s.rigDay.bg }};color:{{ s.rigDay.fg }}">Daylight</button>
+              <button onClick="{{ h.rigNight }}" style="flex:1 1 62px;padding:4px 2px;border-radius:3px;border:1px solid #2c323a;cursor:pointer;font:500 9.5px 'IBM Plex Sans',sans-serif;background:{{ s.rigNight.bg }};color:{{ s.rigNight.fg }}">Night rim</button>
+              <button onClick="{{ h.rigDrama }}" style="flex:1 1 62px;padding:4px 2px;border-radius:3px;border:1px solid #2c323a;cursor:pointer;font:500 9.5px 'IBM Plex Sans',sans-serif;background:{{ s.rigDrama.bg }};color:{{ s.rigDrama.fg }}">Dramatic</button>
+            </div>
+
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-top:2px">
+              <button onClick="{{ h.tKey }}" style="display:flex;align-items:center;gap:6px;background:transparent;border:0;cursor:pointer;padding:0;font:500 10.5px 'IBM Plex Sans',sans-serif;color:#c6ccd4">
+                <span style="width:20px;height:11px;border-radius:6px;position:relative;display:inline-block;background:{{ s.tKey.bg }}"><span style="position:absolute;top:2px;width:7px;height:7px;border-radius:50%;background:#fff;left:{{ s.tKey.x }}"></span></span>Key
+              </button>
+              <input type="color" value="{{ v.keyCol }}" onChange="{{ h.keyCol }}" style="width:34px;height:15px">
+            </div>
+            <div style="display:grid;grid-template-columns:60px 1fr 38px;align-items:center;gap:7px">
+              <span style="font:400 10.5px 'IBM Plex Sans',sans-serif;color:#7f8792">Intensity</span>
+              <input type="range" min="0" max="12" step="0.05" value="{{ v.keyInt }}" onChange="{{ h.keyInt }}">
+              <span style="font:400 10px 'IBM Plex Mono',monospace;color:#b9bfc8;text-align:right">{{ l.keyInt }}</span>
+            </div>
+            <div style="display:grid;grid-template-columns:60px 1fr 38px;align-items:center;gap:7px">
+              <span style="font:400 10.5px 'IBM Plex Sans',sans-serif;color:#7f8792">Azimuth</span>
+              <input type="range" min="0" max="360" step="1" value="{{ v.keyAz }}" onChange="{{ h.keyAz }}">
+              <span style="font:400 10px 'IBM Plex Mono',monospace;color:#b9bfc8;text-align:right">{{ l.keyAz }}</span>
+            </div>
+            <div style="display:grid;grid-template-columns:60px 1fr 38px;align-items:center;gap:7px">
+              <span style="font:400 10.5px 'IBM Plex Sans',sans-serif;color:#7f8792">Elevation</span>
+              <input type="range" min="-20" max="89" step="1" value="{{ v.keyEl }}" onChange="{{ h.keyEl }}">
+              <span style="font:400 10px 'IBM Plex Mono',monospace;color:#b9bfc8;text-align:right">{{ l.keyEl }}</span>
+            </div>
+
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-top:3px">
+              <button onClick="{{ h.tFill }}" style="display:flex;align-items:center;gap:6px;background:transparent;border:0;cursor:pointer;padding:0;font:500 10.5px 'IBM Plex Sans',sans-serif;color:#c6ccd4">
+                <span style="width:20px;height:11px;border-radius:6px;position:relative;display:inline-block;background:{{ s.tFill.bg }}"><span style="position:absolute;top:2px;width:7px;height:7px;border-radius:50%;background:#fff;left:{{ s.tFill.x }}"></span></span>Fill
+              </button>
+              <input type="color" value="{{ v.fillCol }}" onChange="{{ h.fillCol }}" style="width:34px;height:15px">
+            </div>
+            <div style="display:grid;grid-template-columns:60px 1fr 38px;align-items:center;gap:7px">
+              <span style="font:400 10.5px 'IBM Plex Sans',sans-serif;color:#7f8792">Intensity</span>
+              <input type="range" min="0" max="12" step="0.05" value="{{ v.fillInt }}" onChange="{{ h.fillInt }}">
+              <span style="font:400 10px 'IBM Plex Mono',monospace;color:#b9bfc8;text-align:right">{{ l.fillInt }}</span>
+            </div>
+            <div style="display:grid;grid-template-columns:60px 1fr 38px;align-items:center;gap:7px">
+              <span style="font:400 10.5px 'IBM Plex Sans',sans-serif;color:#7f8792">Azimuth</span>
+              <input type="range" min="0" max="360" step="1" value="{{ v.fillAz }}" onChange="{{ h.fillAz }}">
+              <span style="font:400 10px 'IBM Plex Mono',monospace;color:#b9bfc8;text-align:right">{{ l.fillAz }}</span>
+            </div>
+            <div style="display:grid;grid-template-columns:60px 1fr 38px;align-items:center;gap:7px">
+              <span style="font:400 10.5px 'IBM Plex Sans',sans-serif;color:#7f8792">Elevation</span>
+              <input type="range" min="-20" max="89" step="1" value="{{ v.fillEl }}" onChange="{{ h.fillEl }}">
+              <span style="font:400 10px 'IBM Plex Mono',monospace;color:#b9bfc8;text-align:right">{{ l.fillEl }}</span>
+            </div>
+
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-top:3px">
+              <button onClick="{{ h.tRim }}" style="display:flex;align-items:center;gap:6px;background:transparent;border:0;cursor:pointer;padding:0;font:500 10.5px 'IBM Plex Sans',sans-serif;color:#c6ccd4">
+                <span style="width:20px;height:11px;border-radius:6px;position:relative;display:inline-block;background:{{ s.tRim.bg }}"><span style="position:absolute;top:2px;width:7px;height:7px;border-radius:50%;background:#fff;left:{{ s.tRim.x }}"></span></span>Rim
+              </button>
+              <input type="color" value="{{ v.rimCol }}" onChange="{{ h.rimCol }}" style="width:34px;height:15px">
+            </div>
+            <div style="display:grid;grid-template-columns:60px 1fr 38px;align-items:center;gap:7px">
+              <span style="font:400 10.5px 'IBM Plex Sans',sans-serif;color:#7f8792">Intensity</span>
+              <input type="range" min="0" max="16" step="0.05" value="{{ v.rimInt }}" onChange="{{ h.rimInt }}">
+              <span style="font:400 10px 'IBM Plex Mono',monospace;color:#b9bfc8;text-align:right">{{ l.rimInt }}</span>
+            </div>
+            <div style="display:grid;grid-template-columns:60px 1fr 38px;align-items:center;gap:7px">
+              <span style="font:400 10.5px 'IBM Plex Sans',sans-serif;color:#7f8792">Azimuth</span>
+              <input type="range" min="0" max="360" step="1" value="{{ v.rimAz }}" onChange="{{ h.rimAz }}">
+              <span style="font:400 10px 'IBM Plex Mono',monospace;color:#b9bfc8;text-align:right">{{ l.rimAz }}</span>
+            </div>
+            <div style="display:grid;grid-template-columns:60px 1fr 38px;align-items:center;gap:7px">
+              <span style="font:400 10.5px 'IBM Plex Sans',sans-serif;color:#7f8792">Elevation</span>
+              <input type="range" min="-20" max="89" step="1" value="{{ v.rimEl }}" onChange="{{ h.rimEl }}">
+              <span style="font:400 10px 'IBM Plex Mono',monospace;color:#b9bfc8;text-align:right">{{ l.rimEl }}</span>
+            </div>
+
+            <div style="display:grid;grid-template-columns:60px 1fr 38px;align-items:center;gap:7px;margin-top:3px">
+              <span style="font:400 10.5px 'IBM Plex Sans',sans-serif;color:#7f8792">Ambient</span>
+              <input type="range" min="0" max="3" step="0.02" value="{{ v.ambInt }}" onChange="{{ h.ambInt }}">
+              <span style="font:400 10px 'IBM Plex Mono',monospace;color:#b9bfc8;text-align:right">{{ l.ambInt }}</span>
+            </div>
+            <button onClick="{{ h.tHelpers }}" style="display:flex;align-items:center;gap:6px;background:transparent;border:0;cursor:pointer;padding:2px 0 0;font:500 10.5px 'IBM Plex Sans',sans-serif;color:#c6ccd4">
+              <span style="width:20px;height:11px;border-radius:6px;position:relative;display:inline-block;background:{{ s.tHelpers.bg }}"><span style="position:absolute;top:2px;width:7px;height:7px;border-radius:50%;background:#fff;left:{{ s.tHelpers.x }}"></span></span>Show light positions
+            </button>
+          </div>
+        </sc-if>
+      </div>
+
+      <div style="border-bottom:1px solid #23272e">
+        <button onClick="{{ h.oShadow }}" style="width:100%;display:flex;align-items:center;justify-content:space-between;padding:8px 10px;background:transparent;border:0;cursor:pointer;font:600 9.5px 'IBM Plex Sans',sans-serif;letter-spacing:.11em;color:#9aa1ab"><span>SHADOWS &amp; GROUND</span><span style="font:400 10px 'IBM Plex Mono',monospace;color:#565d68">{{ mark.shadow }}</span></button>
+        <sc-if value="{{ open.shadow }}" hint-placeholder-val="{{ true }}">
+          <div style="padding:0 10px 11px;display:flex;flex-direction:column;gap:6px">
+            <button onClick="{{ h.tShadow }}" style="display:flex;align-items:center;gap:6px;background:transparent;border:0;cursor:pointer;padding:0;font:500 10.5px 'IBM Plex Sans',sans-serif;color:#c6ccd4">
+              <span style="width:20px;height:11px;border-radius:6px;position:relative;display:inline-block;background:{{ s.tShadow.bg }}"><span style="position:absolute;top:2px;width:7px;height:7px;border-radius:50%;background:#fff;left:{{ s.tShadow.x }}"></span></span>Cast shadows
+            </button>
+            <div style="display:flex;gap:3px">
+              <button onClick="{{ h.shHard }}" style="flex:1;padding:4px 2px;border-radius:3px;border:1px solid #2c323a;cursor:pointer;font:500 9.5px 'IBM Plex Sans',sans-serif;background:{{ s.shHard.bg }};color:{{ s.shHard.fg }}">Hard</button>
+              <button onClick="{{ h.shSoft }}" style="flex:1;padding:4px 2px;border-radius:3px;border:1px solid #2c323a;cursor:pointer;font:500 9.5px 'IBM Plex Sans',sans-serif;background:{{ s.shSoft.bg }};color:{{ s.shSoft.fg }}">Soft</button>
+              <button onClick="{{ h.shUltra }}" style="flex:1;padding:4px 2px;border-radius:3px;border:1px solid #2c323a;cursor:pointer;font:500 9.5px 'IBM Plex Sans',sans-serif;background:{{ s.shUltra.bg }};color:{{ s.shUltra.fg }}">Ultra 4K</button>
+            </div>
+            <div style="display:grid;grid-template-columns:60px 1fr 38px;align-items:center;gap:7px">
+              <span style="font:400 10.5px 'IBM Plex Sans',sans-serif;color:#7f8792">Opacity</span>
+              <input type="range" min="0" max="1" step="0.01" value="{{ v.shOpacity }}" onChange="{{ h.shOpacity }}">
+              <span style="font:400 10px 'IBM Plex Mono',monospace;color:#b9bfc8;text-align:right">{{ l.shOpacity }}</span>
+            </div>
+            <div style="display:grid;grid-template-columns:60px 1fr 38px;align-items:center;gap:7px">
+              <span style="font:400 10.5px 'IBM Plex Sans',sans-serif;color:#7f8792">Radius</span>
+              <input type="range" min="0" max="12" step="0.1" value="{{ v.shRadius }}" onChange="{{ h.shRadius }}">
+              <span style="font:400 10px 'IBM Plex Mono',monospace;color:#b9bfc8;text-align:right">{{ l.shRadius }}</span>
+            </div>
+            <div style="display:grid;grid-template-columns:60px 1fr 38px;align-items:center;gap:7px">
+              <span style="font:400 10.5px 'IBM Plex Sans',sans-serif;color:#7f8792">Bias</span>
+              <input type="range" min="-0.005" max="0" step="0.0001" value="{{ v.shBias }}" onChange="{{ h.shBias }}">
+              <span style="font:400 9px 'IBM Plex Mono',monospace;color:#b9bfc8;text-align:right">{{ l.shBias }}</span>
+            </div>
+            <div style="height:1px;background:#23272e;margin:2px 0"></div>
+            <button onClick="{{ h.tContact }}" style="display:flex;align-items:center;gap:6px;background:transparent;border:0;cursor:pointer;padding:0;font:500 10.5px 'IBM Plex Sans',sans-serif;color:#c6ccd4">
+              <span style="width:20px;height:11px;border-radius:6px;position:relative;display:inline-block;background:{{ s.tContact.bg }}"><span style="position:absolute;top:2px;width:7px;height:7px;border-radius:50%;background:#fff;left:{{ s.tContact.x }}"></span></span>Contact shadow
+            </button>
+            <button onClick="{{ h.tGrid }}" style="display:flex;align-items:center;gap:6px;background:transparent;border:0;cursor:pointer;padding:0;font:500 10.5px 'IBM Plex Sans',sans-serif;color:#c6ccd4">
+              <span style="width:20px;height:11px;border-radius:6px;position:relative;display:inline-block;background:{{ s.tGrid.bg }}"><span style="position:absolute;top:2px;width:7px;height:7px;border-radius:50%;background:#fff;left:{{ s.tGrid.x }}"></span></span>Grid floor
+            </button>
+            <button onClick="{{ h.tGizmo }}" style="display:flex;align-items:center;gap:6px;background:transparent;border:0;cursor:pointer;padding:0;font:500 10.5px 'IBM Plex Sans',sans-serif;color:#c6ccd4">
+              <span style="width:20px;height:11px;border-radius:6px;position:relative;display:inline-block;background:{{ s.tGizmo.bg }}"><span style="position:absolute;top:2px;width:7px;height:7px;border-radius:50%;background:#fff;left:{{ s.tGizmo.x }}"></span></span>Axis gizmo
+            </button>
+            <button onClick="{{ h.tBox }}" style="display:flex;align-items:center;gap:6px;background:transparent;border:0;cursor:pointer;padding:0;font:500 10.5px 'IBM Plex Sans',sans-serif;color:#c6ccd4">
+              <span style="width:20px;height:11px;border-radius:6px;position:relative;display:inline-block;background:{{ s.tBox.bg }}"><span style="position:absolute;top:2px;width:7px;height:7px;border-radius:50%;background:#fff;left:{{ s.tBox.x }}"></span></span>Bounding box
+            </button>
+          </div>
+        </sc-if>
+      </div>
+
+      <div style="border-bottom:1px solid #23272e">
+        <button onClick="{{ h.oRender }}" style="width:100%;display:flex;align-items:center;justify-content:space-between;padding:8px 10px;background:transparent;border:0;cursor:pointer;font:600 9.5px 'IBM Plex Sans',sans-serif;letter-spacing:.11em;color:#9aa1ab"><span>TONE MAPPING</span><span style="font:400 10px 'IBM Plex Mono',monospace;color:#565d68">{{ mark.render }}</span></button>
+        <sc-if value="{{ open.render }}" hint-placeholder-val="{{ true }}">
+          <div style="padding:0 10px 11px;display:flex;flex-direction:column;gap:6px">
+            <div style="display:grid;grid-template-columns:60px 1fr;align-items:center;gap:7px">
+              <span style="font:400 10.5px 'IBM Plex Sans',sans-serif;color:#7f8792">Curve</span>
+              <select value="{{ v.tone }}" onChange="{{ h.tone }}" style="height:20px;border-radius:3px;border:1px solid #2c323a;background:#1b1f24;color:#c3c9d2;font:400 10.5px 'IBM Plex Sans',sans-serif;padding:0 4px">
+                <option value="AgX">AgX</option>
+                <option value="ACESFilmic">ACES Filmic</option>
+                <option value="Neutral">Khronos Neutral</option>
+                <option value="Reinhard">Reinhard</option>
+                <option value="Cineon">Cineon</option>
+                <option value="Linear">Linear</option>
+                <option value="None">None</option>
+              </select>
+            </div>
+            <div style="display:grid;grid-template-columns:60px 1fr 38px;align-items:center;gap:7px">
+              <span style="font:400 10.5px 'IBM Plex Sans',sans-serif;color:#7f8792">Exposure</span>
+              <input type="range" min="0" max="3" step="0.01" value="{{ v.exposure }}" onChange="{{ h.exposure }}">
+              <span style="font:400 10px 'IBM Plex Mono',monospace;color:#b9bfc8;text-align:right">{{ l.exposure }}</span>
+            </div>
+          </div>
+        </sc-if>
+      </div>
+
+      <div style="border-bottom:1px solid #23272e">
+        <button onClick="{{ h.oMat }}" style="width:100%;display:flex;align-items:center;justify-content:space-between;padding:8px 10px;background:transparent;border:0;cursor:pointer;font:600 9.5px 'IBM Plex Sans',sans-serif;letter-spacing:.11em;color:#9aa1ab"><span>MATERIAL OVERRIDE</span><span style="font:400 10px 'IBM Plex Mono',monospace;color:#565d68">{{ mark.mat }}</span></button>
+        <sc-if value="{{ open.mat }}" hint-placeholder-val="{{ true }}">
+          <div style="padding:0 10px 11px;display:flex;flex-direction:column;gap:6px">
+            <div style="display:flex;flex-wrap:wrap;gap:3px">
+              <button onClick="{{ h.mOriginal }}" style="flex:1 1 62px;padding:4px 2px;border-radius:3px;border:1px solid #2c323a;cursor:pointer;font:500 9.5px 'IBM Plex Sans',sans-serif;background:{{ s.mOriginal.bg }};color:{{ s.mOriginal.fg }}">Original</button>
+              <button onClick="{{ h.mClay }}" style="flex:1 1 62px;padding:4px 2px;border-radius:3px;border:1px solid #2c323a;cursor:pointer;font:500 9.5px 'IBM Plex Sans',sans-serif;background:{{ s.mClay.bg }};color:{{ s.mClay.fg }}">Clay</button>
+              <button onClick="{{ h.mWire }}" style="flex:1 1 62px;padding:4px 2px;border-radius:3px;border:1px solid #2c323a;cursor:pointer;font:500 9.5px 'IBM Plex Sans',sans-serif;background:{{ s.mWire.bg }};color:{{ s.mWire.fg }}">Wireframe</button>
+              <button onClick="{{ h.mMatcap }}" style="flex:1 1 62px;padding:4px 2px;border-radius:3px;border:1px solid #2c323a;cursor:pointer;font:500 9.5px 'IBM Plex Sans',sans-serif;background:{{ s.mMatcap.bg }};color:{{ s.mMatcap.fg }}">Matcap</button>
+              <button onClick="{{ h.mNormal }}" style="flex:1 1 62px;padding:4px 2px;border-radius:3px;border:1px solid #2c323a;cursor:pointer;font:500 9.5px 'IBM Plex Sans',sans-serif;background:{{ s.mNormal.bg }};color:{{ s.mNormal.fg }}">Normals</button>
+              <button onClick="{{ h.mUnlit }}" style="flex:1 1 62px;padding:4px 2px;border-radius:3px;border:1px solid #2c323a;cursor:pointer;font:500 9.5px 'IBM Plex Sans',sans-serif;background:{{ s.mUnlit.bg }};color:{{ s.mUnlit.fg }}">Unlit</button>
+            </div>
+            <div style="display:grid;grid-template-columns:60px 1fr 38px;align-items:center;gap:7px">
+              <span style="font:400 10.5px 'IBM Plex Sans',sans-serif;color:#7f8792">Metalness</span>
+              <input type="range" min="-1" max="1" step="0.01" value="{{ v.metal }}" onChange="{{ h.metal }}">
+              <span style="font:400 10px 'IBM Plex Mono',monospace;color:#b9bfc8;text-align:right">{{ l.metal }}</span>
+            </div>
+            <div style="display:grid;grid-template-columns:60px 1fr 38px;align-items:center;gap:7px">
+              <span style="font:400 10.5px 'IBM Plex Sans',sans-serif;color:#7f8792">Roughness</span>
+              <input type="range" min="-1" max="1" step="0.01" value="{{ v.rough }}" onChange="{{ h.rough }}">
+              <span style="font:400 10px 'IBM Plex Mono',monospace;color:#b9bfc8;text-align:right">{{ l.rough }}</span>
+            </div>
+            <span style="font:400 9.5px 'IBM Plex Sans',sans-serif;color:#5f6773;line-height:1.4">Metalness / roughness are offsets applied on top of the model's authored PBR values.</span>
+          </div>
+        </sc-if>
+      </div>
+
+      <div style="border-bottom:1px solid #23272e">
+        <button onClick="{{ h.oCam }}" style="width:100%;display:flex;align-items:center;justify-content:space-between;padding:8px 10px;background:transparent;border:0;cursor:pointer;font:600 9.5px 'IBM Plex Sans',sans-serif;letter-spacing:.11em;color:#9aa1ab"><span>CAMERA</span><span style="font:400 10px 'IBM Plex Mono',monospace;color:#565d68">{{ mark.cam }}</span></button>
+        <sc-if value="{{ open.cam }}" hint-placeholder-val="{{ true }}">
+          <div style="padding:0 10px 11px;display:flex;flex-direction:column;gap:6px">
+            <div style="display:flex;gap:3px">
+              <button onClick="{{ h.persp }}" style="flex:1;padding:4px 2px;border-radius:3px;border:1px solid #2c323a;cursor:pointer;font:500 9.5px 'IBM Plex Sans',sans-serif;background:{{ s.persp.bg }};color:{{ s.persp.fg }}">Perspective</button>
+              <button onClick="{{ h.ortho }}" style="flex:1;padding:4px 2px;border-radius:3px;border:1px solid #2c323a;cursor:pointer;font:500 9.5px 'IBM Plex Sans',sans-serif;background:{{ s.ortho.bg }};color:{{ s.ortho.fg }}">Orthographic</button>
+            </div>
+            <div style="display:grid;grid-template-columns:60px 1fr 38px;align-items:center;gap:7px">
+              <span style="font:400 10.5px 'IBM Plex Sans',sans-serif;color:#7f8792">Focal</span>
+              <input type="range" min="12" max="85" step="1" value="{{ v.fov }}" onChange="{{ h.fov }}">
+              <span style="font:400 10px 'IBM Plex Mono',monospace;color:#b9bfc8;text-align:right">{{ l.fov }}</span>
+            </div>
+            <div style="display:flex;gap:3px;flex-wrap:wrap">
+              <button onClick="{{ h.vFront }}" style="flex:1 1 40px;padding:4px 2px;border-radius:3px;border:1px solid #2c323a;cursor:pointer;font:500 9.5px 'IBM Plex Mono',monospace;background:#1e2228;color:#9aa1ab">FRT</button>
+              <button onClick="{{ h.vBack }}" style="flex:1 1 40px;padding:4px 2px;border-radius:3px;border:1px solid #2c323a;cursor:pointer;font:500 9.5px 'IBM Plex Mono',monospace;background:#1e2228;color:#9aa1ab">BCK</button>
+              <button onClick="{{ h.vLeft }}" style="flex:1 1 40px;padding:4px 2px;border-radius:3px;border:1px solid #2c323a;cursor:pointer;font:500 9.5px 'IBM Plex Mono',monospace;background:#1e2228;color:#9aa1ab">LFT</button>
+              <button onClick="{{ h.vRight }}" style="flex:1 1 40px;padding:4px 2px;border-radius:3px;border:1px solid #2c323a;cursor:pointer;font:500 9.5px 'IBM Plex Mono',monospace;background:#1e2228;color:#9aa1ab">RGT</button>
+              <button onClick="{{ h.vTop }}" style="flex:1 1 40px;padding:4px 2px;border-radius:3px;border:1px solid #2c323a;cursor:pointer;font:500 9.5px 'IBM Plex Mono',monospace;background:#1e2228;color:#9aa1ab">TOP</button>
+              <button onClick="{{ h.vIso }}" style="flex:1 1 40px;padding:4px 2px;border-radius:3px;border:1px solid #2c323a;cursor:pointer;font:500 9.5px 'IBM Plex Mono',monospace;background:#1e2228;color:#9aa1ab">ISO</button>
+            </div>
+            <button onClick="{{ h.tTurn }}" style="display:flex;align-items:center;gap:6px;background:transparent;border:0;cursor:pointer;padding:2px 0 0;font:500 10.5px 'IBM Plex Sans',sans-serif;color:#c6ccd4">
+              <span style="width:20px;height:11px;border-radius:6px;position:relative;display:inline-block;background:{{ s.tTurn.bg }}"><span style="position:absolute;top:2px;width:7px;height:7px;border-radius:50%;background:#fff;left:{{ s.tTurn.x }}"></span></span>Turntable
+            </button>
+            <div style="display:grid;grid-template-columns:60px 1fr 38px;align-items:center;gap:7px">
+              <span style="font:400 10.5px 'IBM Plex Sans',sans-serif;color:#7f8792">Speed</span>
+              <input type="range" min="0.2" max="8" step="0.1" value="{{ v.turnSpeed }}" onChange="{{ h.turnSpeed }}">
+              <span style="font:400 10px 'IBM Plex Mono',monospace;color:#b9bfc8;text-align:right">{{ l.turnSpeed }}</span>
+            </div>
+          </div>
+        </sc-if>
+      </div>
+
+      <div>
+        <button onClick="{{ h.oPre }}" style="width:100%;display:flex;align-items:center;justify-content:space-between;padding:8px 10px;background:transparent;border:0;cursor:pointer;font:600 9.5px 'IBM Plex Sans',sans-serif;letter-spacing:.11em;color:#9aa1ab"><span>SAVED LOOKS</span><span style="font:400 10px 'IBM Plex Mono',monospace;color:#565d68">{{ mark.pre }}</span></button>
+        <sc-if value="{{ open.pre }}" hint-placeholder-val="{{ true }}">
+          <div style="padding:0 10px 14px;display:flex;flex-direction:column;gap:5px">
+            <div style="display:flex;gap:4px">
+              <input ref="{{ nameRef }}" type="text" placeholder="Look name" style="flex:1;height:21px;border-radius:3px;border:1px solid #2c323a;background:#1b1f24;color:#c3c9d2;font:400 10.5px 'IBM Plex Sans',sans-serif;padding:0 6px;outline:none">
+              <button onClick="{{ h.savePreset }}" style="padding:0 10px;border-radius:3px;border:1px solid oklch(0.42 0.09 250);background:oklch(0.34 0.07 250);color:#e4ebf6;cursor:pointer;font:500 10px 'IBM Plex Sans',sans-serif">Save</button>
+            </div>
+            <sc-for list="{{ presets }}" as="p" hint-placeholder-count="2">
+              <div style="display:flex;align-items:center;gap:5px;height:21px">
+                <button onClick="{{ p.load }}" style="flex:1;text-align:left;padding:0 6px;height:21px;border-radius:3px;border:1px solid #23272e;background:#1b1f24;color:#c3c9d2;cursor:pointer;font:400 10.5px 'IBM Plex Sans',sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ p.name }}</button>
+                <button onClick="{{ p.del }}" style="width:21px;height:21px;border-radius:3px;border:1px solid #23272e;background:transparent;color:#6b727d;cursor:pointer;font:400 11px 'IBM Plex Mono',monospace;padding:0">×</button>
+              </div>
+            </sc-for>
+            <span style="font:400 9.5px 'IBM Plex Sans',sans-serif;color:#5f6773;line-height:1.4">Looks store environment, lighting, shadows and tone mapping — not the camera.</span>
+          </div>
+        </sc-if>
+      </div>
+    </aside>
+  </div>
+
+  <footer style="display:flex;align-items:center;gap:12px;padding:0 10px;background:#191c21;border-top:1px solid #23272e;font:400 9.5px 'IBM Plex Mono',monospace;color:#616873">
+    <span style="color:{{ statusColor }}">{{ status }}</span>
+    <span style="flex:1"></span>
+    <span>drag orbit · scroll zoom · right-drag pan</span>
+    <span style="color:#3d434b">|</span>
+    <span>space play · x swap A/B · g grid · f frame · s png</span>
+  </footer>
+
+  <input ref="{{ fileRef }}" type="file" accept=".glb,.gltf" onChange="{{ h.file }}" style="display:none">
+</div>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;startRig&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;product&quot;,&quot;three&quot;,&quot;tech&quot;,&quot;day&quot;,&quot;night&quot;,&quot;drama&quot;],&quot;default&quot;:&quot;product&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Defaults&quot;},&quot;gizmo&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Defaults&quot;}}">
+class Component extends DCLogic {
+  initState() {
+    const p = this.props || {};
+    return {
+      fileName: 'no model loaded', status: 'initialising renderer…', statusKind: 'dim',
+      empty: true, dragging: false, slot: 'A',
+      tree: [], selected: null, isolated: null, clips: [], clip: 0, playing: true, speed: 1, hasClips: false,
+      open: { env: true, light: true, shadow: true, render: true, mat: false, cam: false, pre: false },
+      presets: [],
+      env: 'studio', envInt: 1, envRot: 0, bg: 'grad', bgCol: '#12151a', bgBlur: 0.35,
+      tone: 'AgX', exposure: 1.1,
+      rig: p.startRig || 'product',
+      keyOn: true, keyInt: 3.2, keyAz: 40, keyEl: 42, keyCol: '#ffffff',
+      fillOn: true, fillInt: 1.1, fillAz: 300, fillEl: 18, fillCol: '#cfe0ff',
+      rimOn: true, rimInt: 4, rimAz: 195, rimEl: 32, rimCol: '#ffffff',
+      ambInt: 0.25, helpers: false,
+      shadow: true, shQuality: 'soft', shOpacity: 0.35, shRadius: 4, shBias: -0.0008,
+      contact: true, grid: true, gizmo: p.gizmo !== false, box: false,
+      mat: 'original', metal: 0, rough: 0,
+      ortho: false, fov: 38, turn: false, turnSpeed: 1.4
+    };
+  }
+  state = this.initState();
+
+  constructor(props) {
+    super(props);
+    this.rootRef = React.createRef();
+    this.stageRef = React.createRef();
+    this.fileRef = React.createRef();
+    this.nameRef = React.createRef();
+    this.scrubRef = React.createRef();
+    this._cb = {};
+    this.slots = { A: null, B: null };
+  }
+
+  /* ---------- lifecycle ---------- */
+  componentDidMount() {
+    this.boot();
+    this.onKey = (e) => {
+      const t = e.target && e.target.tagName;
+      if (t === 'INPUT' || t === 'SELECT' || t === 'TEXTAREA') return;
+      const k = e.key.toLowerCase();
+      if (k === ' ') { e.preventDefault(); this.togglePlay(); }
+      else if (k === 'x') this.setSlot(this.state.slot === 'A' ? 'B' : 'A');
+      else if (k === 'g') this.tog('grid', 'Ground')();
+      else if (k === 'f') this.frame();
+      else if (k === 's') this.shot();
+    };
+    window.addEventListener('keydown', this.onKey);
+    try {
+      const raw = localStorage.getItem('glbview.looks');
+      if (raw) this.setState({ presets: JSON.parse(raw) });
+    } catch (e) { /* ignore */ }
+  }
+  componentWillUnmount() {
+    window.removeEventListener('keydown', this.onKey);
+    cancelAnimationFrame(this.raf);
+    if (this.ro) this.ro.disconnect();
+    if (this.renderer) this.renderer.dispose();
+  }
+
+  /* ---------- boot ---------- */
+  async boot() {
+    let THREE, OrbitControls, GLTFLoader, DRACOLoader, RoomEnvironment;
+    try {
+      THREE = await import('three');
+      ({ OrbitControls } = await import('three/addons/controls/OrbitControls.js'));
+      ({ GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js'));
+      ({ DRACOLoader } = await import('three/addons/loaders/DRACOLoader.js'));
+      ({ RoomEnvironment } = await import('three/addons/environments/RoomEnvironment.js'));
+    } catch (err) {
+      this.say('three.js failed to load — check the network', 'bad');
+      return;
+    }
+    this.THREE = THREE;
+    const host = this.stageRef.current;
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    host.appendChild(renderer.domElement);
+    renderer.domElement.style.display = 'block';
+    this.renderer = renderer;
+
+    this.pmrem = new THREE.PMREMGenerator(renderer);
+    this.pmrem.compileEquirectangularShader();
+    this.RoomEnvironment = RoomEnvironment;
+
+    this.scene = new THREE.Scene();
+    this.radius = 1;
+
+    this.pcam = new THREE.PerspectiveCamera(38, 1, 0.01, 4000);
+    this.ocam = new THREE.OrthographicCamera(-1, 1, 1, -1, -2000, 4000);
+    this.camera = this.pcam;
+    this.pcam.position.set(2.6, 1.8, 3.4);
+
+    this.controls = new OrbitControls(this.camera, renderer.domElement);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.075;
+    this.controls.rotateSpeed = 0.85;
+
+    // lights
+    const mk = (c) => { const l = new THREE.DirectionalLight(c, 1); l.castShadow = false; this.scene.add(l); this.scene.add(l.target); return l; };
+    this.key = mk(0xffffff); this.key.castShadow = true;
+    this.key.shadow.mapSize.set(2048, 2048);
+    this.key.shadow.radius = 4;
+    this.fill = mk(0xcfe0ff);
+    this.rim = mk(0xffffff);
+    this.amb = new THREE.AmbientLight(0xffffff, 0.25); this.scene.add(this.amb);
+
+    this.helperGroup = new THREE.Group(); this.helperGroup.visible = false; this.scene.add(this.helperGroup);
+    [this.key, this.fill, this.rim].forEach((l, i) => {
+      const s = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: [0xffd27a, 0x8fb6ff, 0xffffff][i], wireframe: true }));
+      s.userData.light = l; this.helperGroup.add(s);
+    });
+
+    // ground
+    this.grid = new THREE.GridHelper(10, 20, 0x3a424c, 0x252b32);
+    this.grid.material.transparent = true; this.grid.material.opacity = 0.75;
+    this.scene.add(this.grid);
+    this.catcher = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ opacity: 0.35 }));
+    this.catcher.rotation.x = -Math.PI / 2; this.catcher.receiveShadow = true; this.scene.add(this.catcher);
+    this.contact = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: this.contactTex(), transparent: true, depthWrite: false, opacity: 0.55 }));
+    this.contact.rotation.x = -Math.PI / 2; this.contact.position.y = 0.002; this.scene.add(this.contact);
+
+    this.boxHelper = new THREE.Box3Helper(new THREE.Box3(), 0x4a90e2);
+    this.boxHelper.visible = false; this.scene.add(this.boxHelper);
+
+    // gizmo overlay scene
+    this.gz = new THREE.Scene();
+    this.gzCam = new THREE.PerspectiveCamera(45, 1, 0.1, 20);
+    const ax = new THREE.Group();
+    const axCol = [0xe0554f, 0x7cc36a, 0x5b8ff9];
+    [[1, 0, 0], [0, 1, 0], [0, 0, 1]].forEach((d, i) => {
+      const m = new THREE.MeshBasicMaterial({ color: axCol[i] });
+      const c = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.8, 8), m);
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 10), m);
+      const v = new THREE.Vector3(d[0], d[1], d[2]);
+      c.position.copy(v).multiplyScalar(0.4);
+      c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v);
+      tip.position.copy(v).multiplyScalar(0.85);
+      ax.add(c, tip);
+    });
+    this.gz.add(ax);
+
+    this.matcap = this.matcapTex();
+    this.clock = new THREE.Clock();
+
+    this.ro = new ResizeObserver(() => this.resize());
+    this.ro.observe(host);
+    this.resize();
+
+    this.applyRig(this.state.rig, true);
+    this.applyEnv(); this.applyRender(); this.applyShadow(); this.applyCam();
+    this.demo();
+    this.say('ready — drop a .glb anywhere, or orbit the demo', 'ok');
+    this.tick();
+  }
+
+  /* ---------- textures ---------- */
+  contactTex() {
+    const c = document.createElement('canvas'); c.width = c.height = 256;
+    const g = c.getContext('2d');
+    const rg = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+    rg.addColorStop(0, 'rgba(0,0,0,.85)'); rg.addColorStop(0.45, 'rgba(0,0,0,.35)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = rg; g.fillRect(0, 0, 256, 256);
+    const t = new this.THREE.CanvasTexture(c); t.colorSpace = this.THREE.SRGBColorSpace; return t;
+  }
+  matcapTex() {
+    const c = document.createElement('canvas'); c.width = c.height = 256;
+    const g = c.getContext('2d');
+    g.fillStyle = '#101216'; g.fillRect(0, 0, 256, 256);
+    let rg = g.createRadialGradient(96, 82, 8, 128, 128, 150);
+    rg.addColorStop(0, '#ffffff'); rg.addColorStop(0.35, '#9aa6b6'); rg.addColorStop(1, '#171b21');
+    g.beginPath(); g.arc(128, 128, 128, 0, 7); g.fillStyle = rg; g.fill();
+    rg = g.createRadialGradient(180, 200, 4, 180, 200, 90);
+    rg.addColorStop(0, 'rgba(120,160,255,.75)'); rg.addColorStop(1, 'rgba(120,160,255,0)');
+    g.fillStyle = rg; g.fill();
+    const t = new this.THREE.CanvasTexture(c); t.colorSpace = this.THREE.SRGBColorSpace; return t;
+  }
+  envCanvas(name) {
+    const c = document.createElement('canvas'); c.width = 1024; c.height = 512;
+    const g = c.getContext('2d');
+    const stops = {
+      softbox: [[0, '#f2f4f7'], [0.42, '#d9dee6'], [0.5, '#b9c1cc'], [1, '#4a5058']],
+      sunset: [[0, '#0d1c3d'], [0.4, '#3a4a78'], [0.52, '#d96a38'], [0.6, '#f2a95e'], [1, '#20160f']],
+      overcast: [[0, '#e8ebef'], [0.5, '#c3c9d1'], [1, '#6d737b']],
+      night: [[0, '#05070d'], [0.45, '#0d1424'], [0.55, '#18223a'], [1, '#04050a']]
+    };
+    let list = stops[name];
+    if (!list) list = [[0, '#8d949c'], [1, '#41464c']];
+    const lg = g.createLinearGradient(0, 0, 0, 512);
+    list.forEach(([o, col]) => lg.addColorStop(o, col));
+    g.fillStyle = lg; g.fillRect(0, 0, 1024, 512);
+    if (name === 'sunset') {
+      const rg = g.createRadialGradient(300, 262, 0, 300, 262, 170);
+      rg.addColorStop(0, '#fff6dd'); rg.addColorStop(1, 'rgba(255,200,130,0)');
+      g.fillStyle = rg; g.fillRect(0, 0, 1024, 512);
+    }
+    if (name === 'softbox') {
+      g.fillStyle = 'rgba(255,255,255,.95)';
+      g.fillRect(120, 40, 300, 150); g.fillRect(640, 60, 220, 120);
+    }
+    if (name === 'night') {
+      const rg = g.createRadialGradient(760, 200, 0, 760, 200, 200);
+      rg.addColorStop(0, 'rgba(150,190,255,.55)'); rg.addColorStop(1, 'rgba(120,160,255,0)');
+      g.fillStyle = rg; g.fillRect(0, 0, 1024, 512);
+    }
+    const t = new this.THREE.CanvasTexture(c);
+    t.mapping = this.THREE.EquirectangularReflectionMapping;
+    t.colorSpace = this.THREE.SRGBColorSpace;
+    return t;
+  }
+
+  /* ---------- appliers ---------- */
+  applyEnv() {
+    const T = this.THREE, s = this.state;
+    if (this.envRT) { this.envRT.dispose(); this.envRT = null; }
+    let tex = null;
+    if (s.env === 'studio') {
+      tex = this.pmrem.fromScene(new this.RoomEnvironment(), 0.04).texture;
+    } else if (s.env !== 'none') {
+      const src = this.envCanvas(s.env);
+      tex = this.pmrem.fromEquirectangular(src).texture;
+      src.dispose();
+    }
+    this.scene.environment = tex;
+    this.scene.environmentIntensity = s.envInt;
+    this.scene.environmentRotation = new T.Euler(0, s.envRot * Math.PI / 180, 0);
+    this.scene.backgroundRotation = new T.Euler(0, s.envRot * Math.PI / 180, 0);
+    this.scene.backgroundBlurriness = s.bgBlur;
+    this.scene.backgroundIntensity = Math.max(0.15, s.envInt);
+    if (s.bg === 'env' && tex) this.scene.background = tex;
+    else if (s.bg === 'color') this.scene.background = new T.Color(s.bgCol);
+    else { this.scene.background = null; this.applyCyc(); }
+    this.stageBg(s.bg === 'grad');
+  }
+  applyCyc() {
+    const host = this.stageRef.current;
+    if (host) host.style.background = 'radial-gradient(120% 100% at 50% 8%, #2a2f38 0%, #171a1f 46%, #0c0e11 100%)';
+  }
+  stageBg(on) {
+    const host = this.stageRef.current;
+    if (!host) return;
+    if (on) this.applyCyc(); else host.style.background = 'transparent';
+  }
+  applyLights() {
+    const s = this.state, r = Math.max(this.radius, 0.001);
+    const place = (l, az, el, dist) => {
+      const a = az * Math.PI / 180, e = el * Math.PI / 180, d = r * dist;
+      l.position.set(d * Math.cos(e) * Math.sin(a), d * Math.sin(e), d * Math.cos(e) * Math.cos(a));
+      l.target.position.set(0, r * 0.45, 0); l.target.updateMatrixWorld();
+    };
+    this.key.visible = s.keyOn; this.key.intensity = s.keyInt; this.key.color.set(s.keyCol); place(this.key, s.keyAz, s.keyEl, 4);
+    this.fill.visible = s.fillOn; this.fill.intensity = s.fillInt; this.fill.color.set(s.fillCol); place(this.fill, s.fillAz, s.fillEl, 4);
+    this.rim.visible = s.rimOn; this.rim.intensity = s.rimInt; this.rim.color.set(s.rimCol); place(this.rim, s.rimAz, s.rimEl, 4);
+    this.amb.intensity = s.ambInt;
+    this.helperGroup.visible = s.helpers;
+    this.helperGroup.children.forEach((m) => {
+      const l = m.userData.light;
+      m.position.copy(l.position); m.scale.setScalar(r * 0.09); m.visible = l.visible;
+    });
+    const d = r * 2.4;
+    const sc = this.key.shadow.camera;
+    sc.left = -d; sc.right = d; sc.top = d; sc.bottom = -d;
+    sc.near = 0.01; sc.far = r * 14; sc.updateProjectionMatrix();
+  }
+  applyShadow() {
+    const T = this.THREE, s = this.state;
+    this.renderer.shadowMap.enabled = s.shadow;
+    this.renderer.shadowMap.type = s.shQuality === 'hard' ? T.BasicShadowMap : T.PCFSoftShadowMap;
+    const size = s.shQuality === 'ultra' ? 4096 : s.shQuality === 'soft' ? 2048 : 1024;
+    if (this.key.shadow.mapSize.x !== size) {
+      this.key.shadow.mapSize.set(size, size);
+      if (this.key.shadow.map) { this.key.shadow.map.dispose(); this.key.shadow.map = null; }
+    }
+    this.key.castShadow = s.shadow;
+    this.key.shadow.radius = s.shRadius;
+    this.key.shadow.bias = s.shBias;
+    this.catcher.visible = s.shadow;
+    this.catcher.material.opacity = s.shOpacity;
+    this.contact.visible = s.contact;
+    this.grid.visible = s.grid;
+    this.boxHelper.visible = s.box && !!this.model;
+    this.renderer.shadowMap.needsUpdate = true;
+    this.scene.traverse((o) => { if (o.isMesh && o.material) [].concat(o.material).forEach((m) => { m.needsUpdate = true; }); });
+  }
+  applyRender() {
+    const T = this.THREE, s = this.state;
+    const map = { None: T.NoToneMapping, Linear: T.LinearToneMapping, Reinhard: T.ReinhardToneMapping, Cineon: T.CineonToneMapping, ACESFilmic: T.ACESFilmicToneMapping, AgX: T.AgXToneMapping, Neutral: T.NeutralToneMapping };
+    this.renderer.toneMapping = map[s.tone] != null ? map[s.tone] : T.AgXToneMapping;
+    this.renderer.toneMappingExposure = s.exposure;
+    this.scene.traverse((o) => { if (o.isMesh && o.material) [].concat(o.material).forEach((m) => { m.needsUpdate = true; }); });
+  }
+  applyCam() {
+    const s = this.state;
+    this.pcam.fov = s.fov; this.pcam.updateProjectionMatrix();
+    const want = s.ortho ? this.ocam : this.pcam;
+    if (want !== this.camera) {
+      want.position.copy(this.camera.position);
+      want.quaternion.copy(this.camera.quaternion);
+      this.camera = want; this.controls.object = want;
+    }
+    this.controls.autoRotate = s.turn;
+    this.controls.autoRotateSpeed = s.turnSpeed;
+    this.resize();
+  }
+  applyMat() {
+    const T = this.THREE, s = this.state;
+    if (!this.model) return;
+    this.model.traverse((o) => {
+      if (!o.isMesh) return;
+      const orig = o.userData._orig || (o.userData._orig = o.material);
+      const list = [].concat(orig);
+      if (s.mat === 'original') {
+        o.material = orig;
+        list.forEach((m) => {
+          if (m.metalness != null) { m.metalness = this.clamp01((o.userData._m0 != null ? o.userData._m0 : (o.userData._m0 = m.metalness)) + s.metal); }
+          if (m.roughness != null) { m.roughness = this.clamp01((o.userData._r0 != null ? o.userData._r0 : (o.userData._r0 = m.roughness)) + s.rough); }
+        });
+      } else {
+        const cache = o.userData._ov || (o.userData._ov = {});
+        if (!cache[s.mat]) {
+          const base = list[0] || {};
+          cache[s.mat] =
+            s.mat === 'clay' ? new T.MeshStandardMaterial({ color: 0xcac3b8, roughness: 0.85, metalness: 0 })
+              : s.mat === 'wire' ? new T.MeshBasicMaterial({ color: 0x6ea8fe, wireframe: true })
+                : s.mat === 'matcap' ? new T.MeshMatcapMaterial({ matcap: this.matcap })
+                  : s.mat === 'normal' ? new T.MeshNormalMaterial({ flatShading: false })
+                    : new T.MeshBasicMaterial({ color: base.color ? base.color.clone() : 0xcccccc, map: base.map || null });
+        }
+        o.material = cache[s.mat];
+      }
+    });
+  }
+  clamp01(v) { return Math.max(0, Math.min(1, v)); }
+
+  /* ---------- rigs ---------- */
+  applyRig(name, silent) {
+    const R = {
+      three: { env: 'studio', envInt: 0.55, tone: 'ACESFilmic', exposure: 1.05, keyOn: 1, keyInt: 4.2, keyAz: 42, keyEl: 40, keyCol: '#fff4e8', fillOn: 1, fillInt: 1.2, fillAz: 305, fillEl: 16, fillCol: '#d5e3ff', rimOn: 1, rimInt: 5, rimAz: 195, rimEl: 38, rimCol: '#ffffff', ambInt: 0.12, shOpacity: 0.38 },
+      product: { env: 'softbox', envInt: 1.35, tone: 'AgX', exposure: 1.15, keyOn: 1, keyInt: 2.1, keyAz: 35, keyEl: 48, keyCol: '#ffffff', fillOn: 1, fillInt: 0.9, fillAz: 300, fillEl: 22, fillCol: '#eef3ff', rimOn: 0, rimInt: 2, rimAz: 190, rimEl: 30, rimCol: '#ffffff', ambInt: 0.2, shOpacity: 0.22 },
+      tech: { env: 'none', envInt: 1, tone: 'None', exposure: 1, keyOn: 1, keyInt: 2.4, keyAz: 30, keyEl: 55, keyCol: '#ffffff', fillOn: 1, fillInt: 2, fillAz: 210, fillEl: 25, fillCol: '#ffffff', rimOn: 1, rimInt: 1.6, rimAz: 120, rimEl: 5, rimCol: '#ffffff', ambInt: 1.1, shOpacity: 0.12 },
+      day: { env: 'sunset', envInt: 1.5, tone: 'ACESFilmic', exposure: 1, keyOn: 1, keyInt: 5.5, keyAz: 62, keyEl: 30, keyCol: '#ffdcb0', fillOn: 1, fillInt: 1.4, fillAz: 250, fillEl: 40, fillCol: '#bcd4ff', rimOn: 1, rimInt: 2.5, rimAz: 170, rimEl: 12, rimCol: '#ffd9a8', ambInt: 0.15, shOpacity: 0.45 },
+      night: { env: 'night', envInt: 1.8, tone: 'AgX', exposure: 1.5, keyOn: 1, keyInt: 0.9, keyAz: 40, keyEl: 30, keyCol: '#7f95c8', fillOn: 0, fillInt: 0.4, fillAz: 300, fillEl: 20, fillCol: '#8fb6ff', rimOn: 1, rimInt: 9, rimAz: 200, rimEl: 22, rimCol: '#bcd8ff', ambInt: 0.05, shOpacity: 0.5 },
+      drama: { env: 'none', envInt: 0.3, tone: 'AgX', exposure: 1.2, keyOn: 1, keyInt: 8, keyAz: 55, keyEl: 55, keyCol: '#fff2df', fillOn: 0, fillInt: 0, fillAz: 300, fillEl: 20, fillCol: '#ffffff', rimOn: 1, rimInt: 3, rimAz: 210, rimEl: 10, rimCol: '#8fb6ff', ambInt: 0.03, shOpacity: 0.6 }
+    };
+    const r = R[name]; if (!r) return;
+    const patch = { rig: name };
+    Object.keys(r).forEach((k) => { patch[k] = (k.slice(-2) === 'On') ? !!r[k] : r[k]; });
+    this.setState(patch, () => {
+      this.applyEnv(); this.applyLights(); this.applyRender(); this.applyShadow();
+      if (!silent) this.say('rig · ' + name, 'ok');
+    });
+  }
+
+  /* ---------- model ---------- */
+  clearModel() {
+    if (!this.model) return;
+    this.scene.remove(this.model);
+    this.model.traverse((o) => {
+      if (o.isMesh) {
+        o.geometry.dispose();
+        [].concat(o.material).forEach((m) => m.dispose && m.dispose());
+        if (o.userData._ov) Object.values(o.userData._ov).forEach((m) => m.dispose());
+      }
+    });
+    this.model = null;
+    if (this.mixer) { this.mixer.stopAllAction(); this.mixer = null; }
+  }
+  install(root, animations, label, bytes) {
+    const T = this.THREE;
+    this.clearModel();
+    this.model = root;
+    root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    this.scene.add(root);
+
+    const box = new T.Box3().setFromObject(root);
+    const size = box.getSize(new T.Vector3());
+    const center = box.getCenter(new T.Vector3());
+    root.position.sub(center);
+    root.position.y += size.y / 2;
+    this.radius = Math.max(size.length() / 2, 0.001);
+    this.size = size;
+
+    const g = this.radius * 2.2;
+    this.grid.geometry.dispose();
+    const gh = new T.GridHelper(g * 2, 24, 0x3a424c, 0x252b32);
+    this.grid.geometry = gh.geometry; gh.material.dispose();
+    this.catcher.scale.set(g * 3, g * 3, 1);
+    this.contact.scale.set(Math.max(size.x, size.z) * 1.9, Math.max(size.x, size.z) * 1.9, 1);
+    this.boxHelper.box.setFromObject(root);
+
+    this.mixer = null;
+    let clips = [];
+    if (animations && animations.length) {
+      this.mixer = new T.AnimationMixer(root);
+      this.clipObjs = animations;
+      clips = animations.map((c, i) => ({ i: String(i), name: c.name || ('clip ' + i), dur: c.duration }));
+      this.playClip(0);
+    } else { this.clipObjs = []; }
+
+    let tris = 0, verts = 0, meshes = 0;
+    const mats = new Set(), texs = new Set();
+    root.traverse((o) => {
+      if (!o.isMesh) return;
+      meshes++;
+      const geo = o.geometry;
+      const c = geo.index ? geo.index.count : geo.attributes.position.count;
+      tris += c / 3; verts += geo.attributes.position.count;
+      [].concat(o.material).forEach((m) => {
+        mats.add(m);
+        Object.keys(m).forEach((k) => { const t = m[k]; if (t && t.isTexture) texs.add(t); });
+      });
+    });
+    this.counts = { tris, verts, meshes, mats: mats.size, texs: texs.size, bytes };
+
+    this.setState({
+      fileName: label, empty: false, tree: this.buildTree(root), selected: null, isolated: null,
+      clips, hasClips: clips.length > 0, clip: 0, playing: true
+    }, () => { this.applyLights(); this.applyShadow(); this.applyMat(); this.frame(); });
+  }
+  buildTree(root) {
+    const out = [];
+    const walk = (o, depth) => {
+      if (out.length > 400) return;
+      const isMesh = !!o.isMesh;
+      if (depth > 0 && (isMesh || o.children.length)) {
+        let t = '';
+        if (isMesh) { const g = o.geometry; t = this.fmt((g.index ? g.index.count : g.attributes.position.count) / 3); }
+        out.push({ id: out.length, obj: o, name: o.name || (isMesh ? 'mesh' : 'group'), depth: Math.min(depth, 6), tris: t, isMesh });
+      }
+      o.children.forEach((c) => walk(c, depth + 1));
+    };
+    walk(root, 0);
+    return out;
+  }
+  playClip(i) {
+    if (!this.mixer || !this.clipObjs[i]) return;
+    this.mixer.stopAllAction();
+    this.action = this.mixer.clipAction(this.clipObjs[i]);
+    this.action.play();
+  }
+  demo() {
+    const T = this.THREE;
+    const g = new T.Group(); g.name = 'DemoScene';
+    const plinth = new T.Mesh(new T.CylinderGeometry(0.62, 0.68, 0.12, 64), new T.MeshStandardMaterial({ color: 0x1d2026, roughness: 0.55, metalness: 0.1 }));
+    plinth.name = 'Plinth'; plinth.position.y = 0.06;
+    const knot = new T.Mesh(new T.TorusKnotGeometry(0.34, 0.108, 220, 40), new T.MeshStandardMaterial({ color: 0xd8dbe0, roughness: 0.22, metalness: 1 }));
+    knot.name = 'TorusKnot'; knot.position.y = 0.55;
+    const ball = new T.Mesh(new T.SphereGeometry(0.17, 64, 48), new T.MeshStandardMaterial({ color: 0xc0472f, roughness: 0.12, metalness: 0 }));
+    ball.name = 'CeramicSphere'; ball.position.set(0.62, 0.17, 0.34);
+    const cube = new T.Mesh(new T.BoxGeometry(0.26, 0.26, 0.26), new T.MeshStandardMaterial({ color: 0x9aa1ab, roughness: 0.9, metalness: 0 }));
+    cube.name = 'MatteCube'; cube.position.set(-0.6, 0.13, 0.42); cube.rotation.y = 0.5;
+    g.add(plinth, knot, ball, cube);
+    this.install(g, [], 'demo-scene.glb (procedural)', null);
+  }
+
+  /* ---------- loading ---------- */
+  async loadFile(file) {
+    if (!file) return;
+    const T = this.THREE;
+    this.say('loading ' + file.name + '…', 'dim');
+    try {
+      const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+      const { DRACOLoader } = await import('three/addons/loaders/DRACOLoader.js');
+      const loader = new GLTFLoader();
+      const draco = new DRACOLoader();
+      draco.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
+      loader.setDRACOLoader(draco);
+      const buf = await file.arrayBuffer();
+      loader.parse(buf, '', (gltf) => {
+        this.install(gltf.scene, gltf.animations, file.name, file.size);
+        this.say('loaded ' + file.name, 'ok');
+      }, (err) => {
+        console.error(err);
+        this.say('could not parse ' + file.name + ' — ' + (err && err.message ? err.message : 'invalid glTF'), 'bad');
+      });
+    } catch (e) {
+      this.say('load failed — ' + e.message, 'bad');
+    }
+  }
+
+  /* ---------- view ---------- */
+  resize() {
+    if (!this.renderer) return;
+    const host = this.stageRef.current;
+    const w = host.clientWidth || 1, h = host.clientHeight || 1;
+    this.renderer.setSize(w, h);
+    this.pcam.aspect = w / h; this.pcam.updateProjectionMatrix();
+    const d = this.camera === this.ocam ? this.camera.position.distanceTo(this.controls.target) : this.radius * 2.4;
+    const half = Math.max(d * 0.42, this.radius * 1.1);
+    this.ocam.left = -half * (w / h); this.ocam.right = half * (w / h);
+    this.ocam.top = half; this.ocam.bottom = -half; this.ocam.updateProjectionMatrix();
+  }
+  frame() {
+    if (!this.model) return;
+    const T = this.THREE;
+    const box = new T.Box3().setFromObject(this.model);
+    const c = box.getCenter(new T.Vector3());
+    const r = Math.max(box.getSize(new T.Vector3()).length() / 2, 0.001);
+    const dist = r / Math.sin((this.pcam.fov * Math.PI / 180) / 2) * 0.95;
+    const dir = new T.Vector3(0.82, 0.52, 1).normalize();
+    this.controls.target.copy(c);
+    this.camera.position.copy(c).add(dir.multiplyScalar(dist));
+    this.pcam.near = Math.max(r / 400, 0.001); this.pcam.far = r * 400; this.pcam.updateProjectionMatrix();
+    this.controls.update(); this.resize();
+  }
+  view(dir) {
+    if (!this.controls) return;
+    const T = this.THREE;
+    const d = this.camera.position.distanceTo(this.controls.target);
+    const v = { front: [0, 0, 1], back: [0, 0, -1], left: [-1, 0, 0], right: [1, 0, 0], top: [0, 1, 0.001], iso: [0.82, 0.52, 1] }[dir];
+    const n = new T.Vector3(v[0], v[1], v[2]).normalize().multiplyScalar(d);
+    this.camera.position.copy(this.controls.target).add(n);
+    this.controls.update();
+  }
+  shot() {
+    if (!this.renderer) return;
+    const host = this.stageRef.current;
+    const w = host.clientWidth, h = host.clientHeight;
+    const pr = this.renderer.getPixelRatio();
+    this.renderer.setPixelRatio(Math.min(3, pr * 2));
+    this.renderer.setSize(w, h, false);
+    this.renderer.render(this.scene, this.camera);
+    const url = this.renderer.domElement.toDataURL('image/png');
+    this.renderer.setPixelRatio(pr); this.resize();
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = (this.state.fileName.replace(/\.(glb|gltf).*$/i, '') || 'view') + '-' + this.state.slot + '.png';
+    a.click();
+    this.say('exported PNG at ' + (w * 2) + '×' + (h * 2), 'ok');
+  }
+
+  /* ---------- loop ---------- */
+  tick = () => {
+    this.raf = requestAnimationFrame(this.tick);
+    const dt = this.clock.getDelta();
+    if (this.mixer && this.state.playing) this.mixer.update(dt * this.state.speed);
+    this.controls.update();
+    if (this.state.box && this.model) this.boxHelper.box.setFromObject(this.model);
+    this.renderer.render(this.scene, this.camera);
+    if (this.state.gizmo) this.renderGizmo();
+    this.hud(dt);
+  };
+  renderGizmo() {
+    const r = this.renderer, host = this.stageRef.current;
+    const s = 76, h = host.clientHeight, w = host.clientWidth;
+    const x = w - s - 10, y = this.state.hasClips ? 44 : 10;
+    r.clearDepth();
+    r.setScissorTest(true);
+    r.setViewport(x, y, s, s);
+    r.setScissor(x, y, s, s);
+    this.gzCam.position.set(0, 0, 3.4).applyQuaternion(this.camera.quaternion);
+    this.gzCam.quaternion.copy(this.camera.quaternion);
+    r.render(this.gz, this.gzCam);
+    r.setScissorTest(false);
+    r.setViewport(0, 0, w, h);
+  }
+  hud(dt) {
+    this._acc = (this._acc || 0) + dt; this._frames = (this._frames || 0) + 1;
+    if (this._acc < 0.4) return;
+    const fps = this._frames / this._acc; this._acc = 0; this._frames = 0;
+    const root = this.rootRef.current; if (!root) return;
+    const set = (k, val) => { const el = root.querySelector('[data-hud="' + k + '"]'); if (el) el.textContent = val; };
+    const c = this.counts || {};
+    set('fps', fps.toFixed(0));
+    set('calls', this.renderer.info.render.calls);
+    set('tris', this.fmt(c.tris || 0));
+    set('verts', this.fmt(c.verts || 0));
+    set('meshes', c.meshes || 0);
+    set('mats', c.mats || 0);
+    set('texs', c.texs || 0);
+    set('size', c.bytes ? (c.bytes / 1048576).toFixed(2) + ' MB' : '—');
+    const sz = this.size;
+    if (sz) {
+      set('dx', sz.x.toFixed(3)); set('dy', sz.y.toFixed(3)); set('dz', sz.z.toFixed(3));
+      set('diag', sz.length().toFixed(3));
+    }
+    if (this.action && this.scrubRef.current) {
+      const d = this.action.getClip().duration || 1;
+      const t = this.action.time % d;
+      this.scrubRef.current.value = String(Math.round(t / d * 1000));
+      set('atime', t.toFixed(2) + ' / ' + d.toFixed(2) + 's');
+    }
+  }
+  fmt(n) { n = Math.round(n); return n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : String(n); }
+  say(msg, kind) { this.setState({ status: msg, statusKind: kind || 'dim' }); }
+
+  /* ---------- A/B + looks ---------- */
+  snapshot() {
+    const k = ['env', 'envInt', 'envRot', 'bg', 'bgCol', 'bgBlur', 'tone', 'exposure', 'rig', 'keyOn', 'keyInt', 'keyAz', 'keyEl', 'keyCol', 'fillOn', 'fillInt', 'fillAz', 'fillEl', 'fillCol', 'rimOn', 'rimInt', 'rimAz', 'rimEl', 'rimCol', 'ambInt', 'shadow', 'shQuality', 'shOpacity', 'shRadius', 'shBias', 'contact', 'grid'];
+    const o = {}; k.forEach((x) => { o[x] = this.state[x]; }); return o;
+  }
+  restore(o) {
+    this.setState(o, () => { this.applyEnv(); this.applyLights(); this.applyRender(); this.applyShadow(); });
+  }
+  setSlot(x) {
+    if (x === this.state.slot) return;
+    this.slots[this.state.slot] = this.snapshot();
+    const target = this.slots[x];
+    this.setState({ slot: x }, () => {
+      if (target) { this.restore(target); this.say('slot ' + x, 'ok'); }
+      else { this.slots[x] = this.snapshot(); this.say('slot ' + x + ' started from ' + (x === 'A' ? 'B' : 'A'), 'dim'); }
+    });
+  }
+  capture() { this.slots[this.state.slot] = this.snapshot(); this.say('stored current look in slot ' + this.state.slot, 'ok'); }
+  savePreset() {
+    const el = this.nameRef.current;
+    const name = (el && el.value.trim()) || ('look ' + (this.state.presets.length + 1));
+    const presets = this.state.presets.concat([{ name, data: this.snapshot() }]);
+    this.setState({ presets }, () => { try { localStorage.setItem('glbview.looks', JSON.stringify(presets)); } catch (e) {} });
+    if (el) el.value = '';
+    this.say('saved look · ' + name, 'ok');
+  }
+  delPreset(i) {
+    const presets = this.state.presets.slice(); presets.splice(i, 1);
+    this.setState({ presets }, () => { try { localStorage.setItem('glbview.looks', JSON.stringify(presets)); } catch (e) {} });
+  }
+
+  /* ---------- handler factories ---------- */
+  cb(k, fn) { return this._cb[k] || (this._cb[k] = fn); }
+  num(key, apply) { return this.cb('n' + key, (e) => this.setState({ [key]: parseFloat(e.target.value) }, () => this[apply]())); }
+  col(key, apply) { return this.cb('c' + key, (e) => this.setState({ [key]: e.target.value }, () => this[apply]())); }
+  tog(key, apply) { return this.cb('t' + key, () => this.setState((s) => ({ [key]: !s[key] }), () => this['apply' + apply]())); }
+  pick(key, val, apply) { return this.cb('p' + key + val, () => this.setState({ [key]: val }, () => this['apply' + apply]())); }
+  sect(key) { return this.cb('o' + key, () => this.setState((s) => ({ open: Object.assign({}, s.open, { [key]: !s.open[key] }) }))); }
+  chip(on) { return on ? { bg: 'oklch(0.42 0.11 250)', fg: '#eaf1fb' } : { bg: '#1e2228', fg: '#8d949e' }; }
+  sw(on) { return { bg: on ? 'oklch(0.58 0.13 250)' : '#343a43', x: on ? '11px' : '2px' }; }
+  togglePlay() { if (this.state.hasClips) this.setState((s) => ({ playing: !s.playing })); }
+
+  selectNode(n) {
+    this.setState({ selected: n.id });
+    if (this.boxHelper && n.obj) { this.boxHelper.box.setFromObject(n.obj); this.setState({ box: true }, () => this.applyShadow()); }
+  }
+  isolate(n) {
+    const cur = this.state.isolated === n.id ? null : n.id;
+    this.setState({ isolated: cur });
+    if (!this.model) return;
+    if (cur === null) { this.model.traverse((o) => { if (o.isMesh) o.visible = o.userData._userHidden ? false : true; }); return; }
+    const keep = new Set(); n.obj.traverse((o) => keep.add(o));
+    this.model.traverse((o) => { if (o.isMesh) o.visible = keep.has(o); });
+  }
+  toggleVis(n) {
+    n.obj.visible = !n.obj.visible;
+    n.obj.userData._userHidden = !n.obj.visible;
+    this.forceUpdate();
+  }
+  showAll() {
+    if (this.model) this.model.traverse((o) => { o.visible = true; o.userData._userHidden = false; });
+    this.setState({ isolated: null, selected: null });
+  }
+
+  /* ---------- render values ---------- */
+  renderVals() {
+    const s = this.state;
+    const f = (n, d) => Number(n).toFixed(d == null ? 2 : d);
+    const focal = (36 / (2 * Math.tan(s.fov * Math.PI / 360))).toFixed(0);
+
+    const tree = s.tree.map((n) => Object.assign({}, n, {
+      pad: (6 + n.depth * 11) + 'px',
+      select: () => this.selectNode(n),
+      iso: (e) => { e.stopPropagation(); this.isolate(n); },
+      vis: (e) => { e.stopPropagation(); this.toggleVis(n); },
+      st: {
+        bg: s.selected === n.id ? 'oklch(0.34 0.07 250)' : 'transparent',
+        fg: n.obj.visible ? (n.isMesh ? '#c8ced6' : '#98a0aa') : '#5b626c',
+        dot: n.isMesh ? 'oklch(0.68 0.13 250)' : '#4d545d',
+        eye: n.obj.visible ? '#7d848e' : '#3f454d',
+        isoFg: s.isolated === n.id ? 'oklch(0.72 0.13 250)' : '#4a5058'
+      }
+    }));
+    tree.forEach((n) => { n.st.eye = n.obj.visible ? '#7d848e' : '#3f454d'; });
+
+    const presets = s.presets.map((p, i) => ({
+      name: p.name, load: () => { this.restore(p.data); this.say('loaded look · ' + p.name, 'ok'); }, del: () => this.delPreset(i)
+    }));
+
+    return {
+      rootRef: this.rootRef, stageRef: this.stageRef, fileRef: this.fileRef, nameRef: this.nameRef, scrubRef: this.scrubRef,
+      fileName: s.fileName, status: s.status,
+      statusColor: s.statusKind === 'ok' ? 'oklch(0.72 0.12 155)' : s.statusKind === 'bad' ? 'oklch(0.68 0.15 25)' : '#767d88',
+      empty: s.empty, dragging: s.dragging, slot: s.slot, slotColor: s.slot === 'A' ? 'oklch(0.75 0.12 250)' : 'oklch(0.78 0.12 70)',
+      tree, presets, clips: s.clips, hasClips: s.hasClips, playIcon: s.playing ? '❚❚' : '▶',
+      open: s.open,
+      mark: { env: s.open.env ? '−' : '+', light: s.open.light ? '−' : '+', shadow: s.open.shadow ? '−' : '+', render: s.open.render ? '−' : '+', mat: s.open.mat ? '−' : '+', cam: s.open.cam ? '−' : '+', pre: s.open.pre ? '−' : '+' },
+      v: {
+        envInt: s.envInt, envRot: s.envRot, bgCol: s.bgCol, bgBlur: s.bgBlur,
+        keyInt: s.keyInt, keyAz: s.keyAz, keyEl: s.keyEl, keyCol: s.keyCol,
+        fillInt: s.fillInt, fillAz: s.fillAz, fillEl: s.fillEl, fillCol: s.fillCol,
+        rimInt: s.rimInt, rimAz: s.rimAz, rimEl: s.rimEl, rimCol: s.rimCol,
+        ambInt: s.ambInt, shOpacity: s.shOpacity, shRadius: s.shRadius, shBias: s.shBias,
+        tone: s.tone, exposure: s.exposure, metal: s.metal, rough: s.rough,
+        fov: s.fov, turnSpeed: s.turnSpeed, speed: s.speed, clip: String(s.clip)
+      },
+      l: {
+        envInt: f(s.envInt), envRot: s.envRot + '°', bgBlur: f(s.bgBlur),
+        keyInt: f(s.keyInt), keyAz: s.keyAz + '°', keyEl: s.keyEl + '°',
+        fillInt: f(s.fillInt), fillAz: s.fillAz + '°', fillEl: s.fillEl + '°',
+        rimInt: f(s.rimInt), rimAz: s.rimAz + '°', rimEl: s.rimEl + '°',
+        ambInt: f(s.ambInt), shOpacity: f(s.shOpacity), shRadius: f(s.shRadius, 1), shBias: s.shBias.toFixed(4),
+        exposure: f(s.exposure), metal: (s.metal > 0 ? '+' : '') + f(s.metal), rough: (s.rough > 0 ? '+' : '') + f(s.rough),
+        fov: focal + 'mm', turnSpeed: f(s.turnSpeed, 1), speed: f(s.speed, 1) + '×'
+      },
+      s: {
+        slotA: s.slot === 'A' ? { bg: 'oklch(0.45 0.11 250)', fg: '#f0f5fc' } : { bg: 'transparent', fg: '#7d848e' },
+        slotB: s.slot === 'B' ? { bg: 'oklch(0.45 0.11 70)', fg: '#fdf6ea' } : { bg: 'transparent', fg: '#7d848e' },
+        envStudio: this.chip(s.env === 'studio'), envSoftbox: this.chip(s.env === 'softbox'), envSunset: this.chip(s.env === 'sunset'),
+        envOvercast: this.chip(s.env === 'overcast'), envNight: this.chip(s.env === 'night'), envNone: this.chip(s.env === 'none'),
+        bgEnv: this.chip(s.bg === 'env'), bgColor: this.chip(s.bg === 'color'), bgGrad: this.chip(s.bg === 'grad'),
+        rigThree: this.chip(s.rig === 'three'), rigProduct: this.chip(s.rig === 'product'), rigTech: this.chip(s.rig === 'tech'),
+        rigDay: this.chip(s.rig === 'day'), rigNight: this.chip(s.rig === 'night'), rigDrama: this.chip(s.rig === 'drama'),
+        shHard: this.chip(s.shQuality === 'hard'), shSoft: this.chip(s.shQuality === 'soft'), shUltra: this.chip(s.shQuality === 'ultra'),
+        mOriginal: this.chip(s.mat === 'original'), mClay: this.chip(s.mat === 'clay'), mWire: this.chip(s.mat === 'wire'),
+        mMatcap: this.chip(s.mat === 'matcap'), mNormal: this.chip(s.mat === 'normal'), mUnlit: this.chip(s.mat === 'unlit'),
+        persp: this.chip(!s.ortho), ortho: this.chip(s.ortho),
+        tKey: this.sw(s.keyOn), tFill: this.sw(s.fillOn), tRim: this.sw(s.rimOn), tHelpers: this.sw(s.helpers),
+        tShadow: this.sw(s.shadow), tContact: this.sw(s.contact), tGrid: this.sw(s.grid), tGizmo: this.sw(s.gizmo),
+        tBox: this.sw(s.box), tTurn: this.sw(s.turn)
+      },
+      h: {
+        openFile: this.cb('openFile', () => this.fileRef.current && this.fileRef.current.click()),
+        file: this.cb('file', (e) => { const f = e.target.files && e.target.files[0]; if (f) this.loadFile(f); e.target.value = ''; }),
+        demo: this.cb('demo', () => { this.demo(); this.say('demo scene loaded', 'ok'); }),
+        dragOver: this.cb('dov', (e) => { e.preventDefault(); if (!this.state.dragging) this.setState({ dragging: true }); }),
+        dragLeave: this.cb('dlv', (e) => { if (e.currentTarget === e.target) this.setState({ dragging: false }); }),
+        drop: this.cb('drp', (e) => { e.preventDefault(); this.setState({ dragging: false }); const f = e.dataTransfer.files && e.dataTransfer.files[0]; if (f) this.loadFile(f); }),
+        slotA: this.cb('slA', () => this.setSlot('A')), slotB: this.cb('slB', () => this.setSlot('B')),
+        capture: this.cb('cap', () => this.capture()),
+        frame: this.cb('frm', () => this.frame()), shot: this.cb('sht', () => this.shot()),
+        showAll: this.cb('sha', () => this.showAll()),
+        oEnv: this.sect('env'), oLight: this.sect('light'), oShadow: this.sect('shadow'), oRender: this.sect('render'), oMat: this.sect('mat'), oCam: this.sect('cam'), oPre: this.sect('pre'),
+        envStudio: this.pick('env', 'studio', 'Env'), envSoftbox: this.pick('env', 'softbox', 'Env'), envSunset: this.pick('env', 'sunset', 'Env'),
+        envOvercast: this.pick('env', 'overcast', 'Env'), envNight: this.pick('env', 'night', 'Env'), envNone: this.pick('env', 'none', 'Env'),
+        envInt: this.num('envInt', 'applyEnv'), envRot: this.num('envRot', 'applyEnv'), bgBlur: this.num('bgBlur', 'applyEnv'),
+        bgCol: this.col('bgCol', 'applyEnv'),
+        bgEnv: this.pick('bg', 'env', 'Env'), bgColor: this.pick('bg', 'color', 'Env'), bgGrad: this.pick('bg', 'grad', 'Env'),
+        rigThree: this.cb('rg1', () => this.applyRig('three')), rigProduct: this.cb('rg2', () => this.applyRig('product')),
+        rigTech: this.cb('rg3', () => this.applyRig('tech')), rigDay: this.cb('rg4', () => this.applyRig('day')),
+        rigNight: this.cb('rg5', () => this.applyRig('night')), rigDrama: this.cb('rg6', () => this.applyRig('drama')),
+        tKey: this.tog('keyOn', 'Lights'), tFill: this.tog('fillOn', 'Lights'), tRim: this.tog('rimOn', 'Lights'), tHelpers: this.tog('helpers', 'Lights'),
+        keyInt: this.num('keyInt', 'applyLights'), keyAz: this.num('keyAz', 'applyLights'), keyEl: this.num('keyEl', 'applyLights'), keyCol: this.col('keyCol', 'applyLights'),
+        fillInt: this.num('fillInt', 'applyLights'), fillAz: this.num('fillAz', 'applyLights'), fillEl: this.num('fillEl', 'applyLights'), fillCol: this.col('fillCol', 'applyLights'),
+        rimInt: this.num('rimInt', 'applyLights'), rimAz: this.num('rimAz', 'applyLights'), rimEl: this.num('rimEl', 'applyLights'), rimCol: this.col('rimCol', 'applyLights'),
+        ambInt: this.num('ambInt', 'applyLights'),
+        tShadow: this.tog('shadow', 'Shadow'), tContact: this.tog('contact', 'Shadow'), tGrid: this.tog('grid', 'Shadow'), tGizmo: this.tog('gizmo', 'Shadow'), tBox: this.tog('box', 'Shadow'),
+        shHard: this.pick('shQuality', 'hard', 'Shadow'), shSoft: this.pick('shQuality', 'soft', 'Shadow'), shUltra: this.pick('shQuality', 'ultra', 'Shadow'),
+        shOpacity: this.num('shOpacity', 'applyShadow'), shRadius: this.num('shRadius', 'applyShadow'), shBias: this.num('shBias', 'applyShadow'),
+        tone: this.cb('tone', (e) => this.setState({ tone: e.target.value }, () => this.applyRender())),
+        exposure: this.num('exposure', 'applyRender'),
+        mOriginal: this.pick('mat', 'original', 'Mat'), mClay: this.pick('mat', 'clay', 'Mat'), mWire: this.pick('mat', 'wire', 'Mat'),
+        mMatcap: this.pick('mat', 'matcap', 'Mat'), mNormal: this.pick('mat', 'normal', 'Mat'), mUnlit: this.pick('mat', 'unlit', 'Mat'),
+        metal: this.num('metal', 'applyMat'), rough: this.num('rough', 'applyMat'),
+        persp: this.cb('cp', () => this.setState({ ortho: false }, () => this.applyCam())),
+        ortho: this.cb('co', () => this.setState({ ortho: true }, () => this.applyCam())),
+        fov: this.num('fov', 'applyCam'), tTurn: this.tog('turn', 'Cam'), turnSpeed: this.num('turnSpeed', 'applyCam'),
+        vFront: this.cb('v1', () => this.view('front')), vBack: this.cb('v2', () => this.view('back')), vLeft: this.cb('v3', () => this.view('left')),
+        vRight: this.cb('v4', () => this.view('right')), vTop: this.cb('v5', () => this.view('top')), vIso: this.cb('v6', () => this.view('iso')),
+        play: this.cb('play', () => this.togglePlay()),
+        clip: this.cb('clip', (e) => { const i = parseInt(e.target.value, 10); this.setState({ clip: i }); this.playClip(i); }),
+        scrub: this.cb('scrub', (e) => {
+          if (!this.action) return;
+          const d = this.action.getClip().duration || 1;
+          this.action.time = parseFloat(e.target.value) / 1000 * d;
+          this.mixer.update(0);
+        }),
+        speed: this.cb('spd', (e) => this.setState({ speed: parseFloat(e.target.value) })),
+        savePreset: this.cb('svp', () => this.savePreset())
+      }
+    };
+  }
+}
+
+</script>
+</body>
+</html>

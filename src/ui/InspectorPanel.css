@@ -1,0 +1,12 @@
+.inspector {
+  min-height: 0;
+  overflow-y: auto;
+  height: 100%;
+}
+
+.section-stub {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--muted);
+  padding: 2px 0;
+}

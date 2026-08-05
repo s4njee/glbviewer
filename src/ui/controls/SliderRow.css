@@ -1,0 +1,28 @@
+.slider-row {
+  display: grid;
+  grid-template-columns: 60px 1fr 38px;
+  gap: 7px;
+  align-items: center;
+  height: 20px;
+}
+
+.slider-label {
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  color: var(--label);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.slider-input {
+  width: 100%;
+}
+
+.slider-value {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-secondary);
+  text-align: right;
+  white-space: nowrap;
+}

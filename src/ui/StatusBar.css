@@ -1,0 +1,35 @@
+.shell-footer {
+  background: var(--panel);
+  border-top: 1px solid var(--divider);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+  font-size: 10px;
+  color: var(--muted);
+  font-family: var(--font-mono);
+}
+
+.footer-msg {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.footer-msg[data-kind='ok'] {
+  color: var(--status-ok);
+}
+
+.footer-msg[data-kind='error'] {
+  color: var(--status-error);
+}
+
+.footer-legend {
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--muted);
+  margin-left: 16px;
+}

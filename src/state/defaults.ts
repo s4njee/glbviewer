@@ -1,0 +1,80 @@
+import type { OpenState, State } from './types'
+
+/** Default section open state, matching the reference. */
+export const DEFAULT_OPEN: OpenState = {
+  env: true,
+  light: true,
+  shadow: true,
+  render: true,
+  mat: false,
+  cam: false,
+  pre: false,
+}
+
+/**
+ * The default state, transcribed field-for-field from the reference
+ * `initState()` (design handoff §6 and the reference file). `rig` and `gizmo`
+ * may be overridden at construction (the reference's `startRig`/`gizmo` props).
+ */
+export function defaultState(overrides: Partial<Pick<State, 'rig' | 'gizmo'>> = {}): State {
+  return {
+    fileName: 'no model loaded',
+    status: 'initialising renderer…',
+    statusKind: 'dim',
+    empty: true,
+    dragging: false,
+    slot: 'A',
+    tree: [],
+    selected: null,
+    isolated: null,
+    clips: [],
+    clip: 0,
+    playing: true,
+    speed: 1,
+    hasClips: false,
+    open: { ...DEFAULT_OPEN },
+    presets: [],
+    env: 'studio',
+    envInt: 1,
+    envRot: 0,
+    bg: 'grad',
+    bgCol: '#12151a',
+    bgBlur: 0.35,
+    tone: 'AgX',
+    exposure: 1.1,
+    rig: overrides.rig ?? 'product',
+    keyOn: true,
+    keyInt: 3.2,
+    keyAz: 40,
+    keyEl: 42,
+    keyCol: '#ffffff',
+    fillOn: true,
+    fillInt: 1.1,
+    fillAz: 300,
+    fillEl: 18,
+    fillCol: '#cfe0ff',
+    rimOn: true,
+    rimInt: 4,
+    rimAz: 195,
+    rimEl: 32,
+    rimCol: '#ffffff',
+    ambInt: 0.25,
+    helpers: false,
+    shadow: true,
+    shQuality: 'soft',
+    shOpacity: 0.35,
+    shRadius: 4,
+    shBias: -0.0008,
+    contact: true,
+    grid: true,
+    gizmo: overrides.gizmo ?? true,
+    box: false,
+    mat: 'original',
+    metal: 0,
+    rough: 0,
+    ortho: false,
+    fov: 38,
+    turn: false,
+    turnSpeed: 1.4,
+  }
+}

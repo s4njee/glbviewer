@@ -1,0 +1,51 @@
+:root {
+  /* §3 of the design handoff — neutral grey ramp, literal hex */
+  --app-bg: #131519;
+  --panel: #191c21;
+  --viewport: #0e1013;
+  --divider: #23272e;
+  --control-border: #2c323a;
+  --control-border-strong: #343a43;
+  --chip-off: #1e2228;
+  --button: #22262c;
+  --input: #1b1f24;
+  --text-primary: #d6dae0;
+  --text-secondary: #c3c9d2;
+  --label: #7f8792;
+  --section-heading: #9aa1ab;
+  --muted: #5f6773;
+  --scrollbar-thumb: #31363e;
+
+  /* Accent and semantic tokens — oklch so nudged values stay in gamut */
+  --accent: oklch(0.45 0.11 250);
+  --accent-chip-active: oklch(0.42 0.11 250);
+  --accent-chip-text: #eaf1fb;
+  --accent-button-bg: oklch(0.34 0.07 250);
+  --accent-button-border: oklch(0.42 0.09 250);
+  --accent-toggle-on: oklch(0.58 0.13 250);
+  --accent-selected-row: oklch(0.34 0.07 250);
+
+  /* Slot badges */
+  --slot-a-badge: oklch(0.75 0.12 250);
+  --slot-a-chip: oklch(0.45 0.11 250);
+  --slot-b-badge: oklch(0.78 0.12 70);
+  --slot-b-chip: oklch(0.45 0.11 70);
+
+  /* Semantic */
+  --status-ok: oklch(0.72 0.12 155);
+  --status-error: oklch(0.68 0.15 25);
+
+  /* Axis colors */
+  --axis-x: #e0554f;
+  --axis-y: #7cc36a;
+  --axis-z: #5b8ff9;
+
+  /* Radii */
+  --radius-2: 2px;
+  --radius-3: 3px;
+  --radius-4: 4px;
+
+  /* Fonts */
+  --font-ui: 'IBM Plex Sans', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+}

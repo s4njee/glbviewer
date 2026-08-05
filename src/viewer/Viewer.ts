@@ -1,0 +1,418 @@
+import * as THREE from 'three'
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { CameraPair, VIEW_DIRECTIONS, type ViewName } from './cameras'
+import { AxisGizmo } from './gizmo'
+import { HudWriter } from './hud'
+import { createRenderer } from './renderer'
+import { buildDemoScene } from './demoScene'
+import { collectStats } from './stats'
+import { buildLightRig, type LightRig } from './lights'
+import { buildGround, fitGround, type GroundKit } from './ground'
+import { EnvironmentResolver } from './environment'
+import { createGltfParser, type GltfParser } from './loader'
+import { flattenSceneGraph, isolateTo, showAllIn, toggleNodeVisible } from './graph'
+import type { ViewerSceneContext } from './context'
+import type { SceneNode, StatusKind, ViewerRenderer, ViewerState } from './types'
+
+export interface ViewerOptions {
+  /** Defaults to the real WebGL renderer; injectable for tests (D12). */
+  rendererFactory?: () => ViewerRenderer
+  /** Enable the axis gizmo; defaults to true. */
+  gizmo?: boolean
+  /** GLTF parser; injectable for tests. Defaults to GLTFLoader + Draco. */
+  gltfParserFactory?: () => GltfParser
+  onStatus?: (message: string, kind: StatusKind) => void
+  onStats?: (stats: ReturnType<typeof collectStats>) => void
+  onFileName?: (fileName: string) => void
+  onLoadError?: (message: string) => void
+  /** Fired after a model install so the store can re-run all appliers. */
+  onInstalled?: (fileName: string) => void
+  /** Fired with the flattened scene graph after each install. */
+  onTree?: (tree: SceneNode[]) => void
+  /** Fired when selection or isolation changes: (selectedId, isolatedId). */
+  onGraphChange?: (selectedId: number | null, isolatedId: number | null) => void
+}
+
+// Module-level scratch instances so the render loop allocates nothing.
+const scratchVec = new THREE.Vector3()
+
+const DEMO_FILE_NAME = 'demo-scene.glb (procedural)'
+
+/**
+ * Framework-free viewer core (plan decisions D2, D6, D7). Owns the single
+ * WebGLRenderer for the page lifetime: boot creates it, dispose tears it down.
+ */
+export class Viewer {
+  private readonly host: HTMLElement
+  private readonly options: ViewerOptions
+  private renderer!: ViewerRenderer
+  private readonly scene = new THREE.Scene()
+  private readonly cameras = new CameraPair()
+  private controls!: OrbitControls
+  private readonly gizmo: AxisGizmo
+  private hud!: HudWriter
+  private resizeObserver: ResizeObserver | null = null
+
+  private booted = false
+  private disposed = false
+  private model: THREE.Object3D | null = null
+  private _r = 1
+  private lights!: LightRig
+  private ground!: GroundKit
+  private envResolver: EnvironmentResolver | null = null
+  private gltfParser: GltfParser | null = null
+  private loadSeq = 0
+  private tree: SceneNode[] = []
+  private selectedId: number | null = null
+  private isolatedId: number | null = null
+
+  constructor(host: HTMLElement, options: ViewerOptions = {}) {
+    this.host = host
+    this.options = options
+    this.gizmo = new AxisGizmo()
+    this.gizmo.setEnabled(options.gizmo ?? true)
+    // Transparent canvas: scene.background stays null so the host's CSS
+    // background (--viewport token) shows through (alpha: true).
+    this.scene.background = null
+  }
+
+  get r(): number {
+    return this._r
+  }
+
+  getState(): ViewerState {
+    return {
+      fileName: this.model ? this.model.name || '' : '',
+      r: this._r,
+      empty: this.model === null,
+    }
+  }
+
+  /** The scene surface the appliers mutate (plan D7). */
+  get context(): ViewerSceneContext {
+    return {
+      scene: this.scene,
+      renderer: this.renderer,
+      cameras: this.cameras,
+      controls: this.controls,
+      host: this.host,
+      lights: this.lights,
+      ground: this.ground,
+      model: this.model,
+      radius: () => this._r,
+      matcap: () => null, // built in Story 7.4
+      environment: (env) => this.envResolver?.resolve(env) ?? null,
+    }
+  }
+
+  boot(): void {
+    if (this.booted) throw new Error('Viewer.boot called twice')
+    this.booted = true
+    this.disposed = false
+
+    this.renderer = this.options.rendererFactory ? this.options.rendererFactory() : createRenderer()
+    this.host.appendChild(this.renderer.domElement)
+
+    this.cameras.attachControls((this.controls = this.createControls()))
+    this.cameras.perspective.position.set(0, 0, 4)
+
+    this.lights = buildLightRig()
+    this.scene.add(this.lights.key, this.lights.fill, this.lights.rim, this.lights.ambient)
+    this.scene.add(this.lights.helpers)
+    this.ground = buildGround()
+    this.scene.add(
+      this.ground.grid,
+      this.ground.catcher,
+      this.ground.contact,
+      this.ground.boxHelper,
+    )
+
+    // PMREM requires a real WebGL renderer; tests inject a fake renderer so the
+    // resolver stays absent there (decision D12) and applyEnv degrades to null.
+    if (this.renderer instanceof THREE.WebGLRenderer) {
+      this.envResolver = new EnvironmentResolver(new THREE.PMREMGenerator(this.renderer))
+    }
+
+    this.hud = new HudWriter(document, () => ({
+      drawCalls: this.renderer.info.render.calls,
+    }))
+
+    this.resizeObserver = new ResizeObserver(() => this.scheduleResize())
+    this.resizeObserver.observe(this.host)
+    this.scheduleResize()
+
+    document.addEventListener('visibilitychange', this.onVisibilityChange)
+    this.renderer.setAnimationLoop(this.frameLoop)
+  }
+
+  private createControls(): OrbitControls {
+    const controls = new OrbitControls(this.cameras.perspective, this.renderer.domElement)
+    controls.enableDamping = true
+    controls.dampingFactor = 0.075
+    controls.rotateSpeed = 0.85
+    return controls
+  }
+
+  /** Loads the procedural demo scene through the same install path as a model. */
+  loadDemoScene(): void {
+    this.installModel(buildDemoScene(), DEMO_FILE_NAME)
+  }
+
+  /** Loads a `File` from the picker or a drop. */
+  loadFile(file: File): void {
+    const name = file.name || 'model'
+    this.options.onStatus?.(`loading ${name}…`, 'dim')
+    file
+      .arrayBuffer()
+      .then((buffer) => this.loadArrayBuffer(buffer, name, file.size))
+      .catch((err) => this.handleLoadError(err, name))
+  }
+
+  /**
+   * Parses an ArrayBuffer and installs the resulting model. Uses a monotonic
+   * load sequence so a slower, older load is discarded when a newer one lands.
+   */
+  loadArrayBuffer(buffer: ArrayBuffer, fileName: string, fileSize: number | null = null): void {
+    const seq = ++this.loadSeq
+    const parser = this.gltfParser ?? (this.gltfParser = this.createParser())
+    parser.parse(
+      buffer,
+      (result) => {
+        if (seq !== this.loadSeq) return // a newer load superseded this one
+        this.installModel(result.scene, fileName, fileSize)
+      },
+      (err) => this.handleLoadError(err, fileName),
+    )
+  }
+
+  private createParser(): GltfParser {
+    return this.options.gltfParserFactory ? this.options.gltfParserFactory() : createGltfParser()
+  }
+
+  private handleLoadError(err: unknown, fileName: string): void {
+    console.error(err)
+    const message = extractErrorMessage(err)
+    this.options.onStatus?.(`could not parse ${fileName} — ${message}`, 'error')
+    this.options.onLoadError?.(message)
+  }
+
+  /**
+   * Installs a model root through the full pipeline (plan §7, Story 5.4):
+   * dispose previous → enable shadows → recentre → recompute r → rebuild
+   * ground scale → stats → re-run appliers → frame.
+   */
+  installModel(root: THREE.Object3D, fileName: string, fileSize: number | null = null): void {
+    this.disposeModel()
+
+    root.traverse((obj) => {
+      const mesh = obj as THREE.Mesh
+      if (mesh.isMesh) {
+        mesh.castShadow = true
+        mesh.receiveShadow = true
+      }
+    })
+
+    // Recentre: subtract bbox centre, then lift by size.y/2 so the model sits
+    // on the floor at y = 0.
+    const box = new THREE.Box3().setFromObject(root)
+    const size = box.getSize(scratchVec)
+    const centre = box.getCenter(new THREE.Vector3())
+    root.position.x -= centre.x
+    root.position.z -= centre.z
+    root.position.y -= centre.y - size.y / 2
+    root.updateMatrixWorld()
+
+    const sphere = new THREE.Box3().setFromObject(root).getBoundingSphere(new THREE.Sphere())
+    this._r = Math.max(sphere.radius, 0.001)
+    root.name = fileName
+
+    this.scene.add(root)
+    this.model = root
+    this.controls.target.set(0, size.y / 2, 0)
+    this.controls.update()
+    this.cameras.refit(this._r)
+    fitGround(this.ground, this._r, size)
+
+    const stats = collectStats(root, fileSize)
+    this.options.onStats?.(stats)
+    this.options.onFileName?.(fileName)
+    this.options.onInstalled?.(fileName)
+    this.options.onStatus?.(`loaded ${fileName}`, 'ok')
+    this.tree = flattenSceneGraph(root)
+    this.selectedId = null
+    this.isolatedId = null
+    this.options.onTree?.(this.tree)
+    this.frame()
+  }
+
+  /** Positions a canned view, preserving distance-to-target. */
+  setView(name: ViewName): void {
+    this.cameras.setView(VIEW_DIRECTIONS[name])
+  }
+
+  /** Frames the model (or the current r) from the iso direction. */
+  frame(): void {
+    this.cameras.frame(this._r)
+  }
+
+  setGizmoEnabled(value: boolean): void {
+    this.gizmo.setEnabled(value)
+  }
+
+  /** Selects a tree node by id and draws its world bounds (Story 6.3). */
+  selectNode(id: number): void {
+    const node = this.tree.find((n) => n.id === id)
+    if (!node) return
+    this.selectedId = id
+    this.options.onGraphChange?.(this.selectedId, this.isolatedId)
+  }
+
+  /** Isolates a subtree (Story 6.4); clicking the active isolate clears it. */
+  isolate(id: number): void {
+    const node = this.tree.find((n) => n.id === id)
+    if (!this.model) return
+    const cur = this.isolatedId === id ? null : id
+    this.isolatedId = cur
+    isolateTo(this.model, cur === null ? null : node?.object ?? null)
+    this.options.onGraphChange?.(this.selectedId, this.isolatedId)
+  }
+
+  /** Toggles visibility of a subtree (Story 6.5). */
+  toggleNodeVisibility(id: number): void {
+    const node = this.tree.find((n) => n.id === id)
+    if (!node) return
+    toggleNodeVisible(node.object)
+    this.options.onGraphChange?.(this.selectedId, this.isolatedId)
+  }
+
+  /** Clears isolation, hides, and selection (Story 6.6). */
+  showAll(): void {
+    if (this.model) showAllIn(this.model)
+    this.isolatedId = null
+    this.selectedId = null
+    this.options.onGraphChange?.(null, null)
+  }
+
+  /** The object a selected node points at, if any — drives the Box3Helper. */
+  get selectedObject(): THREE.Object3D | null {
+    const node = this.tree.find((n) => n.id === this.selectedId)
+    return node?.object ?? null
+  }
+
+  private frameLoop = (time: number): void => {
+    if (this.disposed || document.hidden) return
+    // dt computed from a cached timestamp; clamped to avoid a huge spike after
+    // a tab becomes visible again.
+    const dt = this.lastTime < 0 ? 1 / 60 : Math.min((time - this.lastTime) / 1000, 0.1)
+    this.lastTime = time
+    this.controls.update()
+    // Keep the selection bounding box in sync (Story 6.3) using the reused Box3.
+    const selected = this.selectedObject
+    if (selected && this.ground.boxHelper.visible) {
+      this.ground.boxHelper.box.setFromObject(selected)
+    }
+    this.renderer.render(this.scene, this.cameras.active)
+    const width = this.host.clientWidth || this.renderer.domElement.width
+    const height = this.host.clientHeight || this.renderer.domElement.height
+    this.gizmo.render(this.renderer, this.cameras.active, width, height)
+    this.hud.tick(dt)
+  }
+
+  private lastTime = -1
+
+  private resizePending = false
+
+  private scheduleResize(): void {
+    if (this.resizePending) return
+    this.resizePending = true
+    this.frameLater(() => this.applyResize())
+  }
+
+  private frameLater(fn: () => void): void {
+    requestAnimationFrame(() => {
+      this.resizePending = false
+      fn()
+    })
+  }
+
+  private applyResize(): void {
+    const width = this.host.clientWidth
+    const height = this.host.clientHeight
+    this.renderer.setSize(Math.max(width, 1), Math.max(height, 1), false)
+    this.cameras.setSize(Math.max(width, 1), Math.max(height, 1), this._r)
+  }
+
+  private onVisibilityChange = (): void => {
+    // Loop resumes automatically via setAnimationLoop when visible again.
+  }
+
+  /**
+   * Disposal checklist — every resource class the viewer owns (Story 5.5):
+   *
+   * - model geometries, materials, and cached override materials (`_ov`)
+   * - the AnimationMixer (stopped, actions uncached)
+   * - light-rig helper geometries/materials
+   * - ground kit: grid geometry/material, catcher, contact, box helper
+   * - environment PMREM render targets
+   * - the GLTF/Draco parser worker pool
+   * - the renderer context (via forceContextLoss on full dispose)
+   */
+  private disposeModel(): void {
+    if (!this.model) return
+    this.scene.remove(this.model)
+    this.model.traverse((obj) => {
+      const mesh = obj as THREE.Mesh
+      if (!mesh.isMesh) return
+      mesh.geometry?.dispose()
+      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+      for (const mat of materials) mat?.dispose()
+      const overrides = mesh.userData._ov as Record<string, THREE.Material> | undefined
+      if (overrides) {
+        for (const mode of Object.values(overrides)) mode?.dispose()
+      }
+    })
+    this.model = null
+  }
+
+  dispose(): void {
+    if (this.disposed) return
+    this.disposed = true
+    this.booted = false
+    this.renderer?.setAnimationLoop(null)
+    this.disposeModel()
+    this.resizeObserver?.disconnect()
+    this.resizeObserver = null
+    document.removeEventListener('visibilitychange', this.onVisibilityChange)
+    this.controls?.dispose()
+    this.hud?.dispose()
+    this.cameras.dispose()
+    if (this.renderer?.domElement.parentNode === this.host) {
+      this.host.removeChild(this.renderer.domElement)
+    }
+    this.renderer?.dispose()
+    this.lights?.helpers.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) {
+        ;(o as THREE.Mesh).geometry?.dispose()
+        ;((o as THREE.Mesh).material as THREE.Material)?.dispose()
+      }
+    })
+    this.ground?.grid.geometry?.dispose()
+    ;(this.ground?.grid.material as THREE.Material)?.dispose()
+    this.ground?.catcher.geometry?.dispose()
+    ;(this.ground?.catcher.material as THREE.Material)?.dispose()
+    this.ground?.contact.geometry?.dispose()
+    ;(this.ground?.contact.material as THREE.Material)?.dispose()
+    this.envResolver?.dispose()
+    this.envResolver = null
+    this.gltfParser?.dispose()
+    this.gltfParser = null
+    // Release the WebGL context (Story 5.5); the FakeRenderer ignores this.
+    ;(this.renderer as ViewerRenderer & { forceContextLoss?: () => void }).forceContextLoss?.()
+  }
+}
+
+function extractErrorMessage(err: unknown): string {
+  if (err instanceof Error) return err.message
+  if (typeof err === 'string') return err
+  return 'invalid glTF'
+}

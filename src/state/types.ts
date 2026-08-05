@@ -1,0 +1,99 @@
+import type { SceneNode } from '../viewer/types'
+
+export type StatusKind = 'dim' | 'ok' | 'error'
+export type SlotId = 'A' | 'B'
+export type EnvName = 'studio' | 'softbox' | 'sunset' | 'overcast' | 'night' | 'none'
+export type BgMode = 'env' | 'color' | 'grad'
+export type ToneName = 'AgX' | 'ACESFilmic' | 'Neutral' | 'Reinhard' | 'Cineon' | 'Linear' | 'None'
+export type RigName = 'three' | 'product' | 'tech' | 'day' | 'night' | 'drama'
+export type ShadowQuality = 'hard' | 'soft' | 'ultra'
+export type MaterialMode = 'original' | 'clay' | 'wire' | 'matcap' | 'normal' | 'unlit'
+export type SectionId = 'env' | 'light' | 'shadow' | 'render' | 'mat' | 'cam' | 'pre'
+
+export interface OpenState {
+  env: boolean
+  light: boolean
+  shadow: boolean
+  render: boolean
+  mat: boolean
+  cam: boolean
+  pre: boolean
+}
+
+export interface SavedLook {
+  name: string
+  data: Record<string, unknown>
+}
+
+/** The flat state object, mirroring the reference `initState()` field-for-field. */
+export interface State {
+  // Session
+  fileName: string
+  status: string
+  statusKind: StatusKind
+  empty: boolean
+  dragging: boolean
+  slot: SlotId
+  // Scene graph
+  tree: SceneNode[]
+  selected: number | null
+  isolated: number | null
+  // Animation
+  clips: string[]
+  clip: number
+  playing: boolean
+  speed: number
+  hasClips: boolean
+  // UI
+  open: OpenState
+  presets: SavedLook[]
+  // Look — environment
+  env: EnvName
+  envInt: number
+  envRot: number
+  bg: BgMode
+  bgCol: string
+  bgBlur: number
+  // Look — tone
+  tone: ToneName
+  exposure: number
+  rig: RigName
+  // Look — key light
+  keyOn: boolean
+  keyInt: number
+  keyAz: number
+  keyEl: number
+  keyCol: string
+  // Look — fill light
+  fillOn: boolean
+  fillInt: number
+  fillAz: number
+  fillEl: number
+  fillCol: string
+  // Look — rim light
+  rimOn: boolean
+  rimInt: number
+  rimAz: number
+  rimEl: number
+  rimCol: string
+  // Look — ambient + shadow + ground
+  ambInt: number
+  shadow: boolean
+  shQuality: ShadowQuality
+  shOpacity: number
+  shRadius: number
+  shBias: number
+  contact: boolean
+  grid: boolean
+  // Non-look scene
+  helpers: boolean
+  gizmo: boolean
+  box: boolean
+  mat: MaterialMode
+  metal: number
+  rough: number
+  ortho: boolean
+  fov: number
+  turn: boolean
+  turnSpeed: number
+}

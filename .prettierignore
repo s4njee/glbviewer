@@ -1,0 +1,8 @@
+dist
+node_modules
+public/draco
+package-lock.json
+design_handoff_glb_viewer
+plan.md
+scrum.md
+GLB Viewer.dc.html
