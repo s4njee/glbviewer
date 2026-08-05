@@ -1,7 +1,9 @@
-import { createSignal } from 'solid-js'
+import { createSignal, Show } from 'solid-js'
 import { Viewport } from './ui/Viewport'
 import { InspectorPanel } from './ui/InspectorPanel'
 import { StatusBar } from './ui/StatusBar'
+import { SceneGraphPanel } from './ui/SceneGraphPanel'
+import { StatsPanel } from './ui/StatsPanel'
 import { createGlbStore, type GlbStore } from './state/store'
 import type { Viewer } from './viewer/Viewer'
 import type { ViewerOptions } from './viewer/Viewer'
@@ -22,6 +24,7 @@ export default function App(props: AppProps = {}) {
   const onViewerReady = (v: Viewer) => {
     setViewer(v)
     store.attachViewer(v.context)
+    store.onGizmoChange = (enabled) => v.setGizmoEnabled(enabled)
     props.onStoreReady?.(store)
   }
 
@@ -37,6 +40,18 @@ export default function App(props: AppProps = {}) {
       store.set('fileName', fileName)
       store.set('empty', false)
       store.runAll()
+    },
+    onTree: (tree) => store.set('tree', tree),
+    onGraphChange: (selectedId, isolatedId) => {
+      store.set('selected', selectedId)
+      store.set('isolated', isolatedId)
+    },
+    onAnimation: (info) => {
+      store.set('clips', info.clips)
+      store.set('hasClips', info.hasClips)
+      store.set('duration', info.duration)
+      store.set('playing', info.hasClips)
+      store.set('clip', 0)
     },
   }
 
@@ -107,8 +122,10 @@ export default function App(props: AppProps = {}) {
         onDrop={onDrop}
       >
         <aside class="shell-panel" data-panel="scene-graph">
-          <div class="panel-title">SCENE GRAPH</div>
-          <div class="panel-empty">no model loaded</div>
+          <Show when={viewer()} fallback={<div class="panel-empty">no model loaded</div>}>
+            <SceneGraphPanel store={store} viewer={viewer()!} />
+            <StatsPanel store={store} />
+          </Show>
         </aside>
 
         <main class="shell-viewport">

@@ -44,6 +44,7 @@ export interface State {
   playing: boolean
   speed: number
   hasClips: boolean
+  duration: number
   // UI
   open: OpenState
   presets: SavedLook[]

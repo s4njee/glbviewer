@@ -5,12 +5,14 @@ import { AxisGizmo } from './gizmo'
 import { HudWriter } from './hud'
 import { createRenderer } from './renderer'
 import { buildDemoScene } from './demoScene'
-import { collectStats } from './stats'
+import { collectStats, fmtCount } from './stats'
 import { buildLightRig, type LightRig } from './lights'
 import { buildGround, fitGround, type GroundKit } from './ground'
 import { EnvironmentResolver } from './environment'
 import { createGltfParser, type GltfParser } from './loader'
 import { flattenSceneGraph, isolateTo, showAllIn, toggleNodeVisible } from './graph'
+import { buildMatcapTexture } from './textures'
+import { AnimationController } from './animation'
 import type { ViewerSceneContext } from './context'
 import type { SceneNode, StatusKind, ViewerRenderer, ViewerState } from './types'
 
@@ -31,6 +33,8 @@ export interface ViewerOptions {
   onTree?: (tree: SceneNode[]) => void
   /** Fired when selection or isolation changes: (selectedId, isolatedId). */
   onGraphChange?: (selectedId: number | null, isolatedId: number | null) => void
+  /** Fired with animation info after install (clip names, hasClips, duration). */
+  onAnimation?: (info: { clips: string[]; hasClips: boolean; duration: number }) => void
 }
 
 // Module-level scratch instances so the render loop allocates nothing.
@@ -60,11 +64,17 @@ export class Viewer {
   private lights!: LightRig
   private ground!: GroundKit
   private envResolver: EnvironmentResolver | null = null
+  private matcapTexture: THREE.Texture | null = null
   private gltfParser: GltfParser | null = null
   private loadSeq = 0
   private tree: SceneNode[] = []
   private selectedId: number | null = null
   private isolatedId: number | null = null
+  private readonly animation = new AnimationController()
+  private scrubSuppressed = false
+  private lastScrubValue = '0'
+  private lastStats: ReturnType<typeof collectStats> | null = null
+  private lastSize = new THREE.Vector3()
 
   constructor(host: HTMLElement, options: ViewerOptions = {}) {
     this.host = host
@@ -100,7 +110,7 @@ export class Viewer {
       ground: this.ground,
       model: this.model,
       radius: () => this._r,
-      matcap: () => null, // built in Story 7.4
+      matcap: () => this.matcapTexture,
       environment: (env) => this.envResolver?.resolve(env) ?? null,
     }
   }
@@ -127,15 +137,36 @@ export class Viewer {
       this.ground.boxHelper,
     )
 
+    this.matcapTexture = buildMatcapTexture()
+
     // PMREM requires a real WebGL renderer; tests inject a fake renderer so the
     // resolver stays absent there (decision D12) and applyEnv degrades to null.
     if (this.renderer instanceof THREE.WebGLRenderer) {
       this.envResolver = new EnvironmentResolver(new THREE.PMREMGenerator(this.renderer))
     }
 
-    this.hud = new HudWriter(document, () => ({
-      drawCalls: this.renderer.info.render.calls,
-    }))
+    this.hud = new HudWriter(document, () => {
+      const s = this.lastStats
+      const size = this.lastSize
+      const diag = Math.sqrt(size.x * size.x + size.y * size.y + size.z * size.z)
+      const fmt = (n: number | null): string => (n == null ? '–' : fmtCount(n))
+      return {
+        drawCalls: this.renderer.info.render.calls,
+        tris: fmt(s?.triangles ?? null),
+        verts: fmt(s?.vertices ?? null),
+        meshes: s ? String(s.meshes) : '–',
+        mats: s ? String(s.materials) : '–',
+        texs: s ? String(s.textures) : '–',
+        size: s?.fileSize != null ? `${(s.fileSize / 1e6).toFixed(2)}MB` : '–',
+        fps: '–',
+        dx: this.lastStats ? size.x.toFixed(3) : '–',
+        dy: this.lastStats ? size.y.toFixed(3) : '–',
+        dz: this.lastStats ? size.z.toFixed(3) : '–',
+        diag: this.lastStats ? diag.toFixed(3) : '–',
+        atime: this.animation.hasClips ? this.formatAnimationTime() : '',
+        scrub: this.animation.hasClips ? this.formatScrubPosition() : '',
+      }
+    })
 
     this.resizeObserver = new ResizeObserver(() => this.scheduleResize())
     this.resizeObserver.observe(this.host)
@@ -179,7 +210,7 @@ export class Viewer {
       buffer,
       (result) => {
         if (seq !== this.loadSeq) return // a newer load superseded this one
-        this.installModel(result.scene, fileName, fileSize)
+        this.installModel(result.scene, fileName, fileSize, result.animations)
       },
       (err) => this.handleLoadError(err, fileName),
     )
@@ -201,7 +232,12 @@ export class Viewer {
    * dispose previous → enable shadows → recentre → recompute r → rebuild
    * ground scale → stats → re-run appliers → frame.
    */
-  installModel(root: THREE.Object3D, fileName: string, fileSize: number | null = null): void {
+  installModel(
+    root: THREE.Object3D,
+    fileName: string,
+    fileSize: number | null = null,
+    animations: THREE.AnimationClip[] = [],
+  ): void {
     this.disposeModel()
 
     root.traverse((obj) => {
@@ -234,6 +270,8 @@ export class Viewer {
     fitGround(this.ground, this._r, size)
 
     const stats = collectStats(root, fileSize)
+    this.lastStats = stats
+    this.lastSize.copy(size)
     this.options.onStats?.(stats)
     this.options.onFileName?.(fileName)
     this.options.onInstalled?.(fileName)
@@ -242,7 +280,55 @@ export class Viewer {
     this.selectedId = null
     this.isolatedId = null
     this.options.onTree?.(this.tree)
+    const animInfo = this.animation.install(root, animations)
+    this.options.onAnimation?.(animInfo)
     this.frame()
+  }
+
+  /** Animation playback controls (Epic 8). */
+  setPlaying(playing: boolean): void {
+    this.animation.setPlaying(playing)
+  }
+
+  selectClip(index: number): void {
+    this.animation.selectClip(index)
+  }
+
+  setSpeed(speed: number): void {
+    this.animation.setSpeed(speed)
+  }
+
+  scrub(progress: number): void {
+    this.animation.scrub(progress)
+  }
+
+  /** Suppresses HUD scrub write-back while the user drags the scrub. */
+  setScrubSuppressed(suppressed: boolean): void {
+    this.scrubSuppressed = suppressed
+  }
+
+  private formatAnimationTime(): string {
+    const t = this.animation.currentTime()
+    const d = this.animation.duration()
+    return `${t.toFixed(2)} / ${d.toFixed(2)}s`
+  }
+
+  private formatScrubPosition(): string {
+    if (this.scrubSuppressed) return this.lastScrubValue
+    const d = this.animation.duration()
+    const t = this.animation.currentTime()
+    this.lastScrubValue = d > 0 ? String(Math.round((t / d) * 1000)) : '0'
+    return this.lastScrubValue
+  }
+
+  /** Animation state for the dock (clips, hasClips, duration). */
+  get animationInfo(): { clips: string[]; hasClips: boolean; duration: number } {
+    const controller = this.animation
+    return {
+      clips: controller.clipNames,
+      hasClips: controller.hasClips,
+      duration: controller.duration(),
+    }
   }
 
   /** Positions a canned view, preserving distance-to-target. */
@@ -259,6 +345,11 @@ export class Viewer {
     this.gizmo.setEnabled(value)
   }
 
+  /** Sets the axis gizmo's bottom inset (10 normally, 44 with the dock). */
+  setGizmoInset(px: number): void {
+    this.gizmo.setBottomInset(px)
+  }
+
   /** Selects a tree node by id and draws its world bounds (Story 6.3). */
   selectNode(id: number): void {
     const node = this.tree.find((n) => n.id === id)
@@ -273,7 +364,7 @@ export class Viewer {
     if (!this.model) return
     const cur = this.isolatedId === id ? null : id
     this.isolatedId = cur
-    isolateTo(this.model, cur === null ? null : node?.object ?? null)
+    isolateTo(this.model, cur === null ? null : (node?.object ?? null))
     this.options.onGraphChange?.(this.selectedId, this.isolatedId)
   }
 
@@ -299,12 +390,23 @@ export class Viewer {
     return node?.object ?? null
   }
 
+  /** The flattened scene-graph list (Story 6.1). */
+  get treeNodes(): SceneNode[] {
+    return this.tree
+  }
+
+  /** The installed model root, if any. */
+  get modelRoot(): THREE.Object3D | null {
+    return this.model
+  }
+
   private frameLoop = (time: number): void => {
     if (this.disposed || document.hidden) return
     // dt computed from a cached timestamp; clamped to avoid a huge spike after
     // a tab becomes visible again.
     const dt = this.lastTime < 0 ? 1 / 60 : Math.min((time - this.lastTime) / 1000, 0.1)
     this.lastTime = time
+    this.animation.update(dt)
     this.controls.update()
     // Keep the selection bounding box in sync (Story 6.3) using the reused Box3.
     const selected = this.selectedObject
@@ -360,6 +462,9 @@ export class Viewer {
   private disposeModel(): void {
     if (!this.model) return
     this.scene.remove(this.model)
+    this.animation.dispose()
+    this.lastStats = null
+    this.lastSize.set(0, 0, 0)
     this.model.traverse((obj) => {
       const mesh = obj as THREE.Mesh
       if (!mesh.isMesh) return
@@ -406,6 +511,9 @@ export class Viewer {
     this.envResolver = null
     this.gltfParser?.dispose()
     this.gltfParser = null
+    this.matcapTexture?.dispose()
+    this.matcapTexture = null
+    this.animation.dispose()
     // Release the WebGL context (Story 5.5); the FakeRenderer ignores this.
     ;(this.renderer as ViewerRenderer & { forceContextLoss?: () => void }).forceContextLoss?.()
   }

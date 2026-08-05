@@ -4,6 +4,8 @@ import { EnvironmentSection } from './sections/EnvironmentSection'
 import { LightingRigSection } from './sections/LightingRigSection'
 import { ShadowsGroundSection } from './sections/ShadowsGroundSection'
 import { ToneMappingSection } from './sections/ToneMappingSection'
+import { MaterialOverrideSection } from './sections/MaterialOverrideSection'
+import { CameraSection } from './sections/CameraSection'
 import './InspectorPanel.css'
 
 interface InspectorPanelProps {
@@ -32,10 +34,10 @@ export function InspectorPanel(props: InspectorPanelProps) {
         <ToneMappingSection store={store()} />
       </Section>
       <Section id="mat" title="Material Override" store={store()}>
-        <div class="section-stub">Material controls land in Epic 7</div>
+        <MaterialOverrideSection store={store()} />
       </Section>
       <Section id="cam" title="Camera" store={store()}>
-        <div class="section-stub">Camera controls land in Epic 7</div>
+        <CameraSection store={store()} />
       </Section>
       <Section id="pre" title="Saved Looks" store={store()}>
         <div class="section-stub">Saved looks land in Epic 9</div>

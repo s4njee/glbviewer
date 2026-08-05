@@ -32,6 +32,7 @@ export function defaultState(overrides: Partial<Pick<State, 'rig' | 'gizmo'>> = 
     playing: true,
     speed: 1,
     hasClips: false,
+    duration: 0,
     open: { ...DEFAULT_OPEN },
     presets: [],
     env: 'studio',

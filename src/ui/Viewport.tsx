@@ -1,8 +1,9 @@
-import { For, onCleanup, onMount } from 'solid-js'
+import { createEffect, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
 import { Viewer, type ViewerOptions } from '../viewer/Viewer'
 import { VIEW_DIRECTIONS, type ViewName } from '../viewer/cameras'
 import { EmptyState } from './EmptyState'
 import { DropOverlay } from './DropOverlay'
+import { AnimationDock } from './AnimationDock'
 import type { GlbStore } from '../state/store'
 import './Viewport.css'
 
@@ -21,29 +22,39 @@ interface ViewportProps {
  */
 export function Viewport(props: ViewportProps) {
   let hostRef: HTMLDivElement | undefined
-  let viewer: Viewer | undefined
+  const [viewer, setViewer] = createSignal<Viewer>()
 
   onMount(() => {
-    viewer = new Viewer(hostRef!, props.options ?? {})
-    viewer.boot()
-    viewer.loadDemoScene()
-    props.onViewerReady?.(viewer)
+    const v = new Viewer(hostRef!, props.options ?? {})
+    v.boot()
+    v.loadDemoScene()
+    setViewer(v)
+    props.onViewerReady?.(v)
   })
 
   onCleanup(() => {
-    viewer?.dispose()
-    viewer = undefined
+    viewer()?.dispose()
   })
 
   const setView = (name: ViewName) => {
-    viewer?.setView(name)
+    viewer()?.setView(name)
   }
+
+  // Lift the axis gizmo above the animation dock when clips are present.
+  createEffect(() => {
+    const v = viewer()
+    if (!v) return
+    v.setGizmoInset(props.store.state.hasClips ? 44 : 10)
+  })
 
   return (
     <div class="viewport">
       <div ref={hostRef} class="viewport-host" />
       <EmptyState store={props.store} />
       <DropOverlay store={props.store} />
+      <Show when={viewer() && props.store.state.hasClips}>
+        <AnimationDock store={props.store} viewer={viewer()!} />
+      </Show>
       <div class="viewport-views" role="toolbar" aria-label="camera views">
         <For each={VIEW_NAMES}>
           {(name) => (
@@ -52,7 +63,7 @@ export function Viewport(props: ViewportProps) {
             </button>
           )}
         </For>
-        <button type="button" class="view-btn" onClick={() => viewer?.frame()}>
+        <button type="button" class="view-btn" onClick={() => viewer()?.frame()}>
           FRAME
         </button>
       </div>

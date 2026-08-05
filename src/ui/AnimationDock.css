@@ -1,0 +1,78 @@
+.anim-dock {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 9px;
+  border-radius: var(--radius-4);
+  background: rgba(20, 23, 28, 0.9);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  z-index: 3;
+}
+
+.anim-btn {
+  width: 22px;
+  height: 20px;
+  border: 1px solid var(--control-border-strong);
+  border-radius: var(--radius-3);
+  background: var(--button);
+  color: #dfe4ea;
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  flex-shrink: 0;
+}
+
+.anim-btn:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.anim-clip {
+  height: 20px;
+  max-width: 150px;
+  border-radius: var(--radius-3);
+  border: 1px solid var(--control-border);
+  background: var(--input);
+  color: var(--text-secondary);
+  font-family: var(--font-ui);
+  font-size: 10px;
+  padding: 0 4px;
+  outline: none;
+}
+
+.anim-scrub {
+  flex: 1;
+}
+
+.anim-time {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--section-heading);
+  min-width: 78px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.anim-speed-label {
+  font-family: var(--font-ui);
+  font-size: 9.5px;
+  color: #6b727d;
+}
+
+.anim-speed {
+  width: 64px;
+}
+
+.anim-speed-value {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--section-heading);
+  width: 30px;
+  text-align: right;
+  white-space: nowrap;
+}

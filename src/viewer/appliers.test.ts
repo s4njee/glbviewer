@@ -281,3 +281,98 @@ describe('applyMat with a model', () => {
     }
   })
 })
+
+describe('applyMat caching and restore', () => {
+  function meshWith(init: () => THREE.Material): { mesh: THREE.Mesh; ctx: ViewerSceneContext } {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), init())
+    const root = new THREE.Group()
+    root.add(mesh)
+    return { mesh, ctx: makeContext(root) }
+  }
+
+  it('caches the authored material as _orig and restores it exactly', () => {
+    const { mesh, ctx } = meshWith(
+      () => new THREE.MeshStandardMaterial({ color: 0x335577, metalness: 0.6, roughness: 0.2 }),
+    )
+    const state = defaultState()
+    applyMat({ ...state, mat: 'clay' }, ctx)
+    expect((mesh.material as THREE.MeshStandardMaterial).color.getHex()).toBe(0xcac3b8)
+    applyMat({ ...state, mat: 'original' }, ctx)
+    expect(mesh.material).toBe(mesh.userData._orig)
+    expect((mesh.material as THREE.MeshStandardMaterial).color.getHex()).toBe(0x335577)
+  })
+
+  it('caches each override per mesh per mode (no allocation on repeat)', () => {
+    const { mesh, ctx } = meshWith(() => new THREE.MeshStandardMaterial())
+    const state = defaultState()
+    applyMat({ ...state, mat: 'clay' }, ctx)
+    const clayCache = mesh.userData._ov.clay
+    expect(clayCache).toBeDefined()
+    applyMat({ ...state, mat: 'wire' }, ctx)
+    applyMat({ ...state, mat: 'clay' }, ctx)
+    expect(mesh.userData._ov.clay).toBe(clayCache)
+    expect(mesh.material).toBe(clayCache)
+  })
+
+  it('handles a mesh whose material is an array, caching each slot', () => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), [
+      new THREE.MeshStandardMaterial({ color: 0x111111 }),
+      new THREE.MeshStandardMaterial({ color: 0x222222 }),
+    ])
+    const root = new THREE.Group()
+    root.add(mesh)
+    const ctx = makeContext(root)
+    const state = defaultState()
+    applyMat({ ...state, mat: 'clay' }, ctx)
+    expect(Array.isArray(mesh.userData._orig)).toBe(true)
+    applyMat({ ...state, mat: 'original' }, ctx)
+    expect(mesh.material).toBe(mesh.userData._orig)
+  })
+
+  it('offsets apply on cached baselines and are never cumulative', () => {
+    const { mesh, ctx } = meshWith(
+      () => new THREE.MeshStandardMaterial({ metalness: 0.5, roughness: 0.4 }),
+    )
+    const state = defaultState()
+    // Drag offset through 100 intermediate values.
+    let value = 0
+    for (let i = 0; i < 100; i += 1) {
+      value = (i / 99) * 0.6 // 0 → 0.6
+      applyMat({ ...state, mat: 'original', metal: value }, ctx)
+    }
+    applyMat({ ...state, mat: 'original', metal: 0 }, ctx)
+    // Back at offset 0, metalness returns bit-for-bit to _m0.
+    expect((mesh.material as THREE.MeshStandardMaterial).metalness).toBe(
+      mesh.userData._m0 as number,
+    )
+    expect(mesh.userData._m0).toBe(0.5)
+  })
+
+  it('skips materials without metalness/roughness without error', () => {
+    const { mesh, ctx } = meshWith(() => new THREE.MeshBasicMaterial({ color: 0xffffff }))
+    const state = defaultState()
+    expect(() => applyMat({ ...state, mat: 'original', metal: 0.5 }, ctx)).not.toThrow()
+    expect(mesh.material).toBeInstanceOf(THREE.MeshBasicMaterial)
+  })
+
+  it('builds the documented mode materials', () => {
+    const { mesh, ctx } = meshWith(() => new THREE.MeshStandardMaterial({ color: 0xff8800 }))
+    const state = defaultState()
+    applyMat({ ...state, mat: 'clay' }, ctx)
+    const clay = mesh.material as THREE.MeshStandardMaterial
+    expect(clay.roughness).toBe(0.85)
+    expect(clay.metalness).toBe(0)
+
+    applyMat({ ...state, mat: 'wire' }, ctx)
+    const wire = mesh.material as THREE.MeshBasicMaterial
+    expect(wire.wireframe).toBe(true)
+    expect(wire.color.getHex()).toBe(0x6ea8fe)
+
+    applyMat({ ...state, mat: 'normal' }, ctx)
+    expect(mesh.material).toBeInstanceOf(THREE.MeshNormalMaterial)
+
+    applyMat({ ...state, mat: 'unlit' }, ctx)
+    const unlit = mesh.material as THREE.MeshBasicMaterial
+    expect((unlit.color as THREE.Color).getHex()).toBe(0xff8800)
+  })
+})

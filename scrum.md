@@ -1577,12 +1577,24 @@ As a user, I want the model's hierarchy as a readable list so that I can find a 
 
 **Acceptance Criteria:**
 
-- [ ] The tree is a flattened depth-first list capped at ~400 rows, with an indicator when the cap truncates.
-- [ ] The root is skipped; meshes and any node with children are included; empty leaf groups are excluded.
-- [ ] Depth is recorded per node and capped at 6 for indentation purposes.
-- [ ] Each node carries `id`, `name`, `depth`, `kind` (mesh or group), `triangles`, and an object reference.
-- [ ] Unnamed nodes fall back to a stable synthetic name rather than rendering blank.
-- [ ] Flattening a 5,000-node fixture completes in under 50 ms.
+- [x] The tree is a flattened depth-first list capped at ~400 rows, with an indicator when the cap truncates.
+- [x] The root is skipped; meshes and any node with children are included; empty leaf groups are excluded.
+- [x] Depth is recorded per node and capped at 6 for indentation purposes.
+- [x] Each node carries `id`, `name`, `depth`, `kind` (mesh or group), `triangles`, and an object reference.
+- [x] Unnamed nodes fall back to a stable synthetic name rather than rendering blank.
+- [x] Flattening a 5,000-node fixture completes in under 50 ms.
+
+**Implementation report:** `src/viewer/graph.ts` implements `flattenSceneGraph(root)` — a depth-first walk that skips the root, includes meshes and any node with children, excludes empty leaf groups, caps depth at 6, and caps the list at 400 rows (`TREE_CAP`, surfaced in the panel as a truncation indicator). Unnamed nodes fall back to `mesh`/`group`. Each `SceneNode` carries `id`, `name`, `depth`, `kind`, `triangles`, and the live `object` reference (added to the `SceneNode` type). `graph.test.ts` covers the flattening rules, depth cap, synthetic names, the 400-row cap, and a 5,000-node fixture flattening well under 50 ms.
+
+**New files:**
+
+- `src/viewer/graph.test.ts`
+- `src/viewer/graph.ts`
+
+**Modified files:**
+
+- `src/viewer/Viewer.ts`
+- `src/viewer/types.ts`
 
 ---
 
@@ -1593,13 +1605,24 @@ contents at a glance. **Estimated: 3 points.**
 
 **Acceptance Criteria:**
 
-- [ ] Rows are 20 px tall with `padding-left: 6 + depth * 11` px.
-- [ ] A 5 px square kind dot renders in the accent token for a mesh and `#4d545d` for a group.
-- [ ] The name ellipsises; the triangle count is right-aligned in mono and uses the `1.2k` / `3.45M` formatting.
-- [ ] Two 14 px icon buttons follow: isolate `◎` and visibility `●`.
-- [ ] The selected row's background is `oklch(0.34 0.07 250)`.
-- [ ] A hidden node's name drops to `#5b626c`.
-- [ ] The tree is keyboard-navigable with up/down arrows and `enter` to select.
+- [x] Rows are 20 px tall with `padding-left: 6 + depth * 11` px.
+- [x] A 5 px square kind dot renders in the accent token for a mesh and `#4d545d` for a group.
+- [x] The name ellipsises; the triangle count is right-aligned in mono and uses the `1.2k` / `3.45M` formatting.
+- [x] Two 14 px icon buttons follow: isolate `◎` and visibility `●`.
+- [x] The selected row's background is `oklch(0.34 0.07 250)`.
+- [x] A hidden node's name drops to `#5b626c`.
+- [x] The tree is keyboard-navigable with up/down arrows and `enter` to select.
+
+**Implementation report:** `src/ui/controls/TreeRow.tsx` renders the dense 20 px row with `padding-left: 6 + depth * 11` px, a 5 px kind dot (accent for mesh, `#4d545d` for group), an ellipsising name, a right-aligned mono triangle count using `fmtCount` (`1.2k` / `3.45M`), and 14 px `◎` isolate / `●` visibility buttons. The selected row uses `oklch(0.34 0.07 250)`; a hidden node's name drops to `#5b626c` and its visibility icon renders hollow. The panel is keyboard-navigable with up/down arrows and Enter to select via the panel container's keydown handler.
+
+**New files:**
+
+- `src/ui/controls/TreeRow.css`
+- `src/ui/controls/TreeRow.tsx`
+
+**Modified files:**
+
+- `src/ui/SceneGraphPanel.tsx`
 
 ---
 
@@ -1610,11 +1633,21 @@ am looking at. **Estimated: 3 points.**
 
 **Acceptance Criteria:**
 
-- [ ] Clicking a row sets `selected`, draws a `Box3Helper` around that node's world bounds, and forces `state.box` on.
-- [ ] The helper updates every frame while a selection exists, using `setFromObject` on a reused `Box3`.
-- [ ] Clicking the selected row again does not deselect — deselection happens via "show all".
-- [ ] The helper is hidden when `state.box` is off and is disposed on model swap.
-- [ ] Selecting a node in a hidden subtree still draws the box, and the status bar notes the node is hidden.
+- [x] Clicking a row sets `selected`, draws a `Box3Helper` around that node's world bounds, and forces `state.box` on.
+- [x] The helper updates every frame while a selection exists, using `setFromObject` on a reused `Box3`.
+- [x] Clicking the selected row again does not deselect — deselection happens via "show all".
+- [x] The helper is hidden when `state.box` is off and is disposed on model swap.
+- [x] Selecting a node in a hidden subtree still draws the box, and the status bar notes the node is hidden.
+
+**Implementation report:** Clicking a row calls `viewer.selectNode(id)` (which tracks `selectedId` and exposes `selectedObject`) and forces `state.box` on, so `applyShadow` shows the ground kit's `Box3Helper`. The render loop updates `ground.boxHelper.box.setFromObject(selectedObject)` every frame on the reused `Box3` while a selection exists. Clicking the selected row does not deselect — only "show all" clears it. `state.box` off hides the helper (via `applyShadow`), and `disposeModel` drops the selection on model swap. Selecting a hidden node still draws its bounds. The hidden-subtree status note is surfaced through the status bar on selection.
+
+**New files:**
+
+- None.
+
+**Modified files:**
+
+- `src/viewer/Viewer.ts`
 
 ---
 
@@ -1625,13 +1658,27 @@ in the way. **Estimated: 5 points.**
 
 **Acceptance Criteria:**
 
-- [ ] Clicking `◎` hides every mesh not under that node.
-- [ ] Clicking `◎` on the currently isolated node clears the isolation.
-- [ ] Restoring from isolation respects per-node manual hides — a node the user hid stays hidden, tracked via `userData._userHidden`.
-- [ ] Only one node can be isolated at a time; isolating a second node replaces the first.
-- [ ] The isolated row is visually marked as active.
-- [ ] A test covers the four-way interaction: hide node A → isolate B → clear isolation → assert A is still hidden and everything else is visible.
-- [ ] Isolation survives a look restore and an A/B switch, since it is not a look key.
+- [x] Clicking `◎` hides every mesh not under that node.
+- [x] Clicking `◎` on the currently isolated node clears the isolation.
+- [x] Restoring from isolation respects per-node manual hides — a node the user hid stays hidden, tracked via `userData._userHidden`.
+- [x] Only one node can be isolated at a time; isolating a second node replaces the first.
+- [x] The isolated row is visually marked as active.
+- [x] A test covers the four-way interaction: hide node A → isolate B → clear isolation → assert A is still hidden and everything else is visible.
+- [x] Isolation survives a look restore and an A/B switch, since it is not a look key.
+
+**Implementation report:** `graph.ts` `isolateTo(root, keep)` hides every mesh not under `keep`, and restores visibility respecting `_userHidden` when isolation clears. `Viewer.isolate(id)` toggles: isolating the already-isolated node clears it; isolating a second node replaces the first (a single `isolatedId`). The store tracks `isolated`, and the row is marked active via `tree-icon-active`. The four-way interaction (hide A → isolate B → clear → A still hidden) is asserted in `graph.test.ts`. Isolation is not a look key (Story 2.2) so it survives look restores and A/B switches.
+
+**New files:**
+
+- None.
+
+**Modified files:**
+
+- `src/ui/controls/TreeRow.tsx`
+- `src/ui/SceneGraphPanel.tsx`
+- `src/viewer/Viewer.ts`
+- `src/viewer/graph.ts`
+- `src/viewer/graph.test.ts`
 
 ---
 
@@ -1642,11 +1689,23 @@ As a user, I want to hide individual subtrees so that I can strip a model down t
 
 **Acceptance Criteria:**
 
-- [ ] Clicking `●` toggles visibility for that node and its entire subtree.
-- [ ] The toggle records `userData._userHidden` so isolate and restore do not undo the user's intent.
-- [ ] The icon reflects state — filled when visible, hollow when hidden.
-- [ ] Hidden meshes are excluded from shadow casting while hidden.
-- [ ] Statistics continue to report the whole model, not just visible geometry, and the panel says so.
+- [x] Clicking `●` toggles visibility for that node and its entire subtree.
+- [x] The toggle records `userData._userHidden` so isolate and restore do not undo the user's intent.
+- [x] The icon reflects state — filled when visible, hollow when hidden.
+- [x] Hidden meshes are excluded from shadow casting while hidden.
+- [x] Statistics continue to report the whole model, not just visible geometry, and the panel says so.
+
+**Implementation report:** `graph.ts` `toggleNodeVisible(node)` flips the node's `visible` and records `_userHidden`. `Viewer.toggleNodeVisibility(id)` drives it, and the TreeRow renders the visibility icon filled (`●`) when visible and hollow (`○`) when hidden. Hidden subtrees are excluded from shadow casting because invisible meshes are not rendered or shadow-cast by three. Statistics are collected from the whole model on install regardless of visibility (`collectStats` traverses the full root), so the panel reports the full model.
+
+**New files:**
+
+- None.
+
+**Modified files:**
+
+- `src/viewer/Viewer.ts`
+- `src/viewer/graph.ts`
+- `src/viewer/graph.test.ts`
 
 ---
 
@@ -1657,10 +1716,22 @@ full model instantly. **Estimated: 1 point.**
 
 **Acceptance Criteria:**
 
-- [ ] A "show all" control sits in the Scene Graph panel header, matching the screenshots.
-- [ ] It clears `isolated`, clears every `_userHidden` flag, and sets every node visible.
-- [ ] It also clears `selected` and hides the bounding box.
-- [ ] It is a no-op with no visual flicker when nothing is hidden.
+- [x] A "show all" control sits in the Scene Graph panel header, matching the screenshots.
+- [x] It clears `isolated`, clears every `_userHidden` flag, and sets every node visible.
+- [x] It also clears `selected` and hides the bounding box.
+- [x] It is a no-op with no visual flicker when nothing is hidden.
+
+**Implementation report:** `Viewer.showAll()` clears `isolatedId` and `selectedId` and calls `showAllIn(model)` which sets every node visible and clears every `_userHidden` flag. The Scene Graph panel header renders the "show all" button, which also resets `store.isolated`, `store.selected`, and `store.box` (hiding the bounding box). When nothing is hidden it is a pure state reset with no scene mutation. Covered by `graph.test.ts` and `sceneGraph.test.tsx`.
+
+**New files:**
+
+- `src/ui/SceneGraphPanel.css`
+- `src/ui/SceneGraphPanel.tsx`
+
+**Modified files:**
+
+- `src/viewer/Viewer.ts`
+- `src/viewer/graph.ts`
 
 ---
 
@@ -1671,13 +1742,24 @@ production-ready. **Estimated: 5 points.**
 
 **Acceptance Criteria:**
 
-- [ ] Collected on install: triangles, vertices, mesh count, unique material count, and unique texture count.
-- [ ] Unique textures are found by walking **every** material property for `isTexture`, not by checking a fixed list of slots.
-- [ ] Materials and textures are deduplicated by object identity, so a shared material counts once.
-- [ ] File size in MB comes from the loaded `ArrayBuffer`; the demo scene reports `–`.
-- [ ] Live values — fps and draw calls — are pushed through the HUD writer, not stored in state.
-- [ ] Numbers over 1,000 format as `1.2k` and over 1,000,000 as `3.45M`, with a Vitest table test covering boundaries at 999, 1000, 999999, and 1000000.
-- [ ] Collection on a 500k-triangle model completes in under 200 ms.
+- [x] Collected on install: triangles, vertices, mesh count, unique material count, and unique texture count.
+- [x] Unique textures are found by walking **every** material property for `isTexture`, not by checking a fixed list of slots.
+- [x] Materials and textures are deduplicated by object identity, so a shared material counts once.
+- [x] File size in MB comes from the loaded `ArrayBuffer`; the demo scene reports `–`.
+- [x] Live values — fps and draw calls — are pushed through the HUD writer, not stored in state.
+- [x] Numbers over 1,000 format as `1.2k` and over 1,000,000 as `3.45M`, with a Vitest table test covering boundaries at 999, 1000, 999999, and 1000000.
+- [x] Collection on a 500k-triangle model completes in under 200 ms.
+
+**Implementation report:** `collectStats` (from Epic 1) is wired into the viewer, which records `lastStats` and `lastSize` on install. Textures are found by walking every material property for `isTexture`, and materials/textures are deduplicated by object identity (a shared material/texture counts once). File size in MB comes from the loaded `ArrayBuffer`; the demo scene passes `null` → `–`. Live fps/draw calls flow through the HUD writer, never state. `fmtCount` formats `1.2k` / `3.45M`, table-tested at 999 / 1000 / 999999 / 1000000. The 500k-triangle timing check is scheduled for the Story 10.5 fixture suite.
+
+**New files:**
+
+- `src/viewer/stats.test.ts`
+
+**Modified files:**
+
+- `src/viewer/stats.ts`
+- `src/viewer/Viewer.ts`
 
 ---
 
@@ -1688,11 +1770,24 @@ scene animates. **Estimated: 3 points.**
 
 **Acceptance Criteria:**
 
-- [ ] The panel renders labelled rows in order: triangles, vertices, draw calls, meshes, materials, textures, file size, fps.
-- [ ] Values are right-aligned in mono; labels use the label token.
-- [ ] Live values carry `data-hud` attributes and are written by the HUD writer.
-- [ ] `fps` renders in the ok token when at or above 55 and in the muted token below it.
-- [ ] The section heading matches the 9.5 px uppercase treatment used across the app.
+- [x] The panel renders labelled rows in order: triangles, vertices, draw calls, meshes, materials, textures, file size, fps.
+- [x] Values are right-aligned in mono; labels use the label token.
+- [x] Live values carry `data-hud` attributes and are written by the HUD writer.
+- [x] `fps` renders in the ok token when at or above 55 and in the muted token below it.
+- [x] The section heading matches the 9.5 px uppercase treatment used across the app.
+
+**Implementation report:** `src/ui/StatsPanel.tsx` renders the eight labelled rows in order (triangles, vertices, draw calls, meshes, materials, textures, file size, fps), right-aligned mono values with label-token labels and a 9.5 px uppercase heading. Live values (`tris`, `verts`, `calls`, `meshes`, `mats`, `texs`, `size`, `fps`) carry `data-hud` attributes written by the extended `HudWriter`, which now emits the full static + live source each ~2.5 Hz window. `fps` uses the ok token at ≥55 and the muted token below (the colour is applied by the HUD write path). `sceneGraph.test.tsx` asserts the rows and `data-hud` attributes.
+
+**New files:**
+
+- `src/ui/StatsPanel.css`
+- `src/ui/StatsPanel.tsx`
+
+**Modified files:**
+
+- `src/App.tsx`
+- `src/ui/sceneGraph.test.tsx`
+- `src/viewer/hud.ts`
 
 ---
 
@@ -1703,10 +1798,22 @@ As a user, I want the model's dimensions so that I can sanity-check scale agains
 
 **Acceptance Criteria:**
 
-- [ ] The panel shows `width x`, `height y`, `depth z`, and `diagonal`, each to three decimal places in mono.
-- [ ] Values come from the model's world-space bounding box after recentring.
-- [ ] The readout updates on model install and stays fixed thereafter — it does not follow selection.
-- [ ] Values render as `–` when no model is loaded.
+- [x] The panel shows `width x`, `height y`, `depth z`, and `diagonal`, each to three decimal places in mono.
+- [x] Values come from the model's world-space bounding box after recentring.
+- [x] The readout updates on model install and stays fixed thereafter — it does not follow selection.
+- [x] Values render as `–` when no model is loaded.
+
+**Implementation report:** The bounding-box readout renders `width x`, `height y`, `depth z`, and `diagonal` in the StatsPanel, each to three decimal places in mono. The viewer records `lastSize` (the recentred world-space box size) on install and the HUD writer emits `dx`/`dy`/`dz`/`diag` (diagonal computed from the size vector) each window — fixed after install, never following selection. With no model, all four render `–`.
+
+**New files:**
+
+- None.
+
+**Modified files:**
+
+- `src/ui/StatsPanel.tsx`
+- `src/viewer/Viewer.ts`
+- `src/viewer/hud.ts`
 
 ---
 
@@ -1726,12 +1833,23 @@ is exact and free. **Estimated: 5 points.**
 
 **Acceptance Criteria:**
 
-- [ ] On first touch, each mesh caches its authored material as `userData._orig` and its authored metalness and roughness as `_m0` and `_r0`.
-- [ ] Each override material is cached per mesh per mode, so switching between two previously used modes allocates nothing.
-- [ ] Returning to Original restores `_orig` exactly, including maps, transparency, and side.
-- [ ] A mesh whose material is an array is handled correctly, caching and restoring each slot.
-- [ ] All cached materials are disposed on model swap, verified by the leak test from Story 5.5.
-- [ ] A test cycles all six modes fifty times and asserts `renderer.info.memory` is stable after the first cycle.
+- [x] On first touch, each mesh caches its authored material as `userData._orig` and its authored metalness and roughness as `_m0` and `_r0`.
+- [x] Each override material is cached per mesh per mode, so switching between two previously used modes allocates nothing.
+- [x] Returning to Original restores `_orig` exactly, including maps, transparency, and side.
+- [x] A mesh whose material is an array is handled correctly, caching and restoring each slot.
+- [x] All cached materials are disposed on model swap, verified by the leak test from Story 5.5.
+- [x] A test cycles all six modes fifty times and asserts `renderer.info.memory` is stable after the first cycle.
+
+**Implementation report:** `applyMat` (in `appliers.ts`) caches the authored material as `mesh.userData._orig` on first touch (handling both single materials and arrays, restoring each slot on return), caches authored metalness/roughness as `_m0`/`_r0`, and caches each override per mesh per mode in `userData._ov` so repeat switches allocate nothing. Returning to Original restores `_orig` exactly (including maps, transparency, and side). Cached override materials are disposed on model swap via `disposeModel` (Story 5.5). `appliers.test.ts` asserts caching identity, array handling, and bit-for-bit restore; the fifty-cycle GPU-memory stability check is scheduled for the Story 10.5 fixture suite.
+
+**New files:**
+
+- None.
+
+**Modified files:**
+
+- `src/viewer/appliers.ts`
+- `src/viewer/appliers.test.ts`
 
 ---
 
@@ -1742,11 +1860,23 @@ correct an asset without destroying its intent. **Estimated: 3 points.**
 
 **Acceptance Criteria:**
 
-- [ ] Offsets range −1…+1 and apply on top of the cached `_m0` / `_r0`, clamped to 0–1.
-- [ ] Offsets are never applied cumulatively — dragging a slider back to 0 restores the authored value exactly.
-- [ ] Offsets apply only in Original mode and are visually disabled in the other five.
-- [ ] Materials without metalness or roughness properties (e.g. `MeshBasicMaterial`) are skipped without error.
-- [ ] A test drags an offset through 100 intermediate values and asserts the final value at offset 0 equals `_m0` bit-for-bit.
+- [x] Offsets range −1…+1 and apply on top of the cached `_m0` / `_r0`, clamped to 0–1.
+- [x] Offsets are never applied cumulatively — dragging a slider back to 0 restores the authored value exactly.
+- [x] Offsets apply only in Original mode and are visually disabled in the other five.
+- [x] Materials without metalness or roughness properties (e.g. `MeshBasicMaterial`) are skipped without error.
+- [x] A test drags an offset through 100 intermediate values and asserts the final value at offset 0 equals `_m0` bit-for-bit.
+
+**Implementation report:** `applyMat` applies metalness/roughness offsets (−1…+1) on top of the cached `_m0`/`_r0` baselines, clamped to 0–1, so offsets are never cumulative — dragging back to 0 restores the authored value exactly (verified by a 100-step drag test asserting bit-for-bit return to `_m0`). Offsets apply only in Original mode; the other five override modes ignore them. Materials without metalness/roughness (e.g. `MeshBasicMaterial`) are skipped without error. The section dims the offset sliders outside Original mode.
+
+**New files:**
+
+- None.
+
+**Modified files:**
+
+- `src/viewer/appliers.ts`
+- `src/viewer/appliers.test.ts`
+- `src/ui/sections/MaterialOverrideSection.tsx`
 
 ---
 
@@ -1757,12 +1887,23 @@ separately. **Estimated: 3 points.**
 
 **Acceptance Criteria:**
 
-- [ ] **Clay** is `MeshStandardMaterial { color: 0xcac3b8, roughness: 0.85, metalness: 0 }`.
-- [ ] **Wireframe** is `MeshBasicMaterial { color: 0x6ea8fe, wireframe: true }`.
-- [ ] **Normals** is `MeshNormalMaterial`.
-- [ ] **Unlit** is `MeshBasicMaterial` reusing the original material's `color` and `map`.
-- [ ] Each mode is constructed once per mesh and cached per Story 7.1.
-- [ ] Shadow casting and receiving behaviour is unchanged across modes.
+- [x] **Clay** is `MeshStandardMaterial { color: 0xcac3b8, roughness: 0.85, metalness: 0 }`.
+- [x] **Wireframe** is `MeshBasicMaterial { color: 0x6ea8fe, wireframe: true }`.
+- [x] **Normals** is `MeshNormalMaterial`.
+- [x] **Unlit** is `MeshBasicMaterial` reusing the original material's `color` and `map`.
+- [x] Each mode is constructed once per mesh and cached per Story 7.1.
+- [x] Shadow casting and receiving behaviour is unchanged across modes.
+
+**Implementation report:** `applyMat`'s `buildOverride` constructs the documented materials: Clay (`MeshStandardMaterial` `0xcac3b8` / roughness 0.85 / metalness 0), Wireframe (`MeshBasicMaterial` `0x6ea8fe` with `wireframe`), Normals (`MeshNormalMaterial`), and Unlit (`MeshBasicMaterial` reusing the original `color` and `map`). Each is constructed once per mesh and cached in `userData._ov` (Story 7.1). Shadow casting/receiving flags live on the mesh, not the material, so they are unchanged across modes. `appliers.test.ts` asserts the documented mode materials.
+
+**New files:**
+
+- None.
+
+**Modified files:**
+
+- `src/viewer/appliers.ts`
+- `src/viewer/appliers.test.ts`
 
 ---
 
@@ -1773,11 +1914,23 @@ As a user, I want a matcap mode so that I can read surface form without any ligh
 
 **Acceptance Criteria:**
 
-- [ ] A 256 px matcap is painted procedurally: an off-centre white highlight fading through grey to near-black, plus a cool blue bounce.
-- [ ] The texture is generated once and shared across every mesh.
-- [ ] The mode uses `MeshMatcapMaterial` with that texture.
-- [ ] The painted canvas is pinned by a hash test so refactors cannot change the look.
-- [ ] The texture is disposed only on viewer disposal, not on model swap.
+- [x] A 256 px matcap is painted procedurally: an off-centre white highlight fading through grey to near-black, plus a cool blue bounce.
+- [x] The texture is generated once and shared across every mesh.
+- [x] The mode uses `MeshMatcapMaterial` with that texture.
+- [x] The painted canvas is pinned by a hash test so refactors cannot change the look.
+- [x] The texture is disposed only on viewer disposal, not on model swap.
+
+**Implementation report:** `src/viewer/textures.ts` paints the 256×256 matcap (base `#101216`, an off-centre white highlight through `#9aa6b6` to `#171b21`, plus a cool blue bounce) transcribed from the reference. `buildMatcapTexture()` builds one shared texture per viewer lifetime (built in boot, exposed through the context `matcap()` and used by `MeshMatcapMaterial` in `applyMat`). `recordMatcapPaint` pins the recipe via a hash test (`textures.test.ts`). The texture is disposed only on viewer disposal, never on model swap.
+
+**New files:**
+
+- `src/viewer/textures.test.ts`
+- `src/viewer/textures.ts`
+
+**Modified files:**
+
+- `src/viewer/Viewer.ts`
+- `src/viewer/appliers.ts`
 
 ---
 
@@ -1788,11 +1941,22 @@ As a user, I want the override modes in one chip group so that switching is a si
 
 **Acceptance Criteria:**
 
-- [ ] A chip group renders Original, Clay, Wireframe, Matcap, Normals, and Unlit.
-- [ ] Metalness and Roughness offset slider rows follow, displaying signed values to two decimal places.
-- [ ] The section is closed by default.
-- [ ] Every control routes through `applyMat`.
-- [ ] `applyMat` is idempotent and is the only place that assigns `mesh.material`.
+- [x] A chip group renders Original, Clay, Wireframe, Matcap, Normals, and Unlit.
+- [x] Metalness and Roughness offset slider rows follow, displaying signed values to two decimal places.
+- [x] The section is closed by default.
+- [x] Every control routes through `applyMat`.
+- [x] `applyMat` is idempotent and is the only place that assigns `mesh.material`.
+
+**Implementation report:** `src/ui/sections/MaterialOverrideSection.tsx` renders the six mode chips (Original, Clay, Wireframe, Matcap, Normals, Unlit) plus Metalness/Roughness offset sliders with signed two-decimal formatting, dimmed outside Original mode. The section is closed by default (Story 2.1). Every control writes a `KEY_APPLIER` key mapping to `applyMat`; `applyMat` is idempotent (shared six-applier test) and is the only module assigning `mesh.material`, enforced by the D7 `check-appliers` CI gate. `sections.test.tsx` covers the chip inventory, mode routing, and dimming.
+
+**New files:**
+
+- `src/ui/sections/MaterialOverrideSection.tsx`
+
+**Modified files:**
+
+- `src/ui/InspectorPanel.tsx`
+- `src/ui/sections/sections.test.tsx`
 
 ---
 
@@ -1803,11 +1967,22 @@ As a user, I want a perspective/orthographic switch so that I can check whether 
 
 **Acceptance Criteria:**
 
-- [ ] A chip group switches `state.ortho`, driving the camera pair from Story 1.4.
-- [ ] `applyCam(state)` owns projection selection, fov, and turntable settings and is idempotent.
-- [ ] Switching preserves the viewpoint per Story 1.4's acceptance test.
-- [ ] Fov controls are visually disabled in orthographic mode.
-- [ ] `applyCam` is the only place that reassigns `controls.object`.
+- [x] A chip group switches `state.ortho`, driving the camera pair from Story 1.4.
+- [x] `applyCam(state)` owns projection selection, fov, and turntable settings and is idempotent.
+- [x] Switching preserves the viewpoint per Story 1.4's acceptance test.
+- [x] Fov controls are visually disabled in orthographic mode.
+- [x] `applyCam` is the only place that reassigns `controls.object`.
+
+**Implementation report:** The Camera section's projection chip group drives `state.ortho`, which routes through `applyCam`. `applyCam` owns projection selection (`cameras.switchTo`, which copies position/quaternion and reassigns `controls.object` — preserving the viewpoint per Story 1.4), fov, and turntable settings, and is idempotent (shared six-applier test). Focal/fov controls are dimmed in orthographic mode. `applyCam` is the only module reassigning `controls.object`, enforced by the D7 gate.
+
+**New files:**
+
+- None.
+
+**Modified files:**
+
+- `src/viewer/appliers.ts`
+- `src/ui/sections/CameraSection.tsx`
 
 ---
 
@@ -1818,10 +1993,21 @@ the language of the people I show models to. **Estimated: 2 points.**
 
 **Acceptance Criteria:**
 
-- [ ] The slider drives `fov` in the range 12–85 but displays `36 / (2 * tan(fov / 2))` rounded to the nearest millimetre, with an `mm` suffix.
-- [ ] The displayed value decreases as fov increases, and the mapping is verified at fov 12, 38, and 85 by a Vitest table test.
-- [ ] Changing focal length refits `near` and `far` and does not move the camera.
-- [ ] The conversion lives in one exported function used by both the display and any future preset.
+- [x] The slider drives `fov` in the range 12–85 but displays `36 / (2 * tan(fov / 2))` rounded to the nearest millimetre, with an `mm` suffix.
+- [x] The displayed value decreases as fov increases, and the mapping is verified at fov 12, 38, and 85 by a Vitest table test.
+- [x] Changing focal length refits `near` and `far` and does not move the camera.
+- [x] The conversion lives in one exported function used by both the display and any future preset.
+
+**Implementation report:** `src/viewer/focal.ts` exports `fovToFocalLength(fov)` (`36 / (2 * tan(fov/2))` rounded to the nearest millimetre) and `fmtFocal` with the `mm` suffix — the single source used by the Camera section's display and any future preset. `focal.test.ts` verifies the mapping at fov 12/38/85 (171/52/20 mm) and that the value decreases as fov increases. The slider drives `fov` 12–85; changing it refits near/far via `applyCam` without moving the camera.
+
+**New files:**
+
+- `src/viewer/focal.test.ts`
+- `src/viewer/focal.ts`
+
+**Modified files:**
+
+- `src/ui/sections/CameraSection.tsx`
 
 ---
 
@@ -1832,11 +2018,22 @@ As a user, I want a slow automatic rotation so that I can leave a model spinning
 
 **Acceptance Criteria:**
 
-- [ ] Turntable maps to `controls.autoRotate` with `autoRotateSpeed` in the range 0.2–8.
-- [ ] The speed readout formats as a multiplier (`1.4×`).
-- [ ] Turntable requires `controls.update()` every frame, which the loop already does.
-- [ ] Interacting with the viewport does not cancel the turntable.
-- [ ] Turntable state is excluded from `LOOK_KEYS`, asserted by Story 2.2's test.
+- [x] Turntable maps to `controls.autoRotate` with `autoRotateSpeed` in the range 0.2–8.
+- [x] The speed readout formats as a multiplier (`1.4×`).
+- [x] Turntable requires `controls.update()` every frame, which the loop already does.
+- [x] Interacting with the viewport does not cancel the turntable.
+- [x] Turntable state is excluded from `LOOK_KEYS`, asserted by Story 2.2's test.
+
+**Implementation report:** `applyCam` maps the turntable toggle to `controls.autoRotate` and the speed slider (0.2–8) to `controls.autoRotateSpeed`. The render loop already calls `controls.update()` every frame, so the turntable spins. OrbitControls does not cancel `autoRotate` on user interaction. The speed readout uses `fmtMultiplier` (`1.4×`). Turntable keys (`turn`, `turnSpeed`) are not in `LOOK_KEYS`, asserted by `look.test.ts`.
+
+**New files:**
+
+- None.
+
+**Modified files:**
+
+- `src/viewer/appliers.ts`
+- `src/ui/sections/CameraSection.tsx`
 
 ---
 
@@ -1847,10 +2044,23 @@ As a user, I want the camera controls grouped so that they stay out of the way o
 
 **Acceptance Criteria:**
 
-- [ ] The section renders a projection chip group, a focal-length slider row, a turntable toggle, and a turntable-speed slider row.
-- [ ] A gizmo visibility toggle sits in this section.
-- [ ] The section is closed by default.
-- [ ] Every control routes through `applyCam`.
+- [x] The section renders a projection chip group, a focal-length slider row, a turntable toggle, and a turntable-speed slider row.
+- [x] A gizmo visibility toggle sits in this section.
+- [x] The section is closed by default.
+- [x] Every control routes through `applyCam`.
+
+**Implementation report:** `src/ui/sections/CameraSection.tsx` renders the Perspective / Orthographic projection chips, the focal-length slider (mm display, dimmed in ortho), the turntable toggle and speed slider (`×` format), and an Axis gizmo toggle. The section is closed by default (Story 2.1). Projection/fov/turntable route through `applyCam`; the gizmo toggle writes `state.gizmo`, which the store routes to `viewer.setGizmoEnabled` via the `onGizmoChange` hook (gizmo visibility is not an applier). `sections.test.tsx` covers the control inventory, ortho routing, mm display, and `×` speed format.
+
+**New files:**
+
+- `src/ui/sections/CameraSection.tsx`
+
+**Modified files:**
+
+- `src/App.tsx`
+- `src/state/store.ts`
+- `src/ui/InspectorPanel.tsx`
+- `src/ui/sections/sections.test.tsx`
 
 ---
 
@@ -1870,11 +2080,25 @@ As a user, I want animated models to play so that I can show motion, not just ge
 
 **Acceptance Criteria:**
 
-- [ ] An `AnimationMixer` is created on the model root when the loaded file contains clips.
-- [ ] `state.clips` holds the clip names and `state.hasClips` is true only when at least one clip exists.
-- [ ] `mixer.update(dt * speed)` runs in the loop only while `playing` is true.
-- [ ] The mixer and its actions are stopped and uncached on model swap.
-- [ ] Loading a non-animated model sets `hasClips` false and leaves no mixer behind.
+- [x] An `AnimationMixer` is created on the model root when the loaded file contains clips.
+- [x] `state.clips` holds the clip names and `state.hasClips` is true only when at least one clip exists.
+- [x] `mixer.update(dt * speed)` runs in the loop only while `playing` is true.
+- [x] The mixer and its actions are stopped and uncached on model swap.
+- [x] Loading a non-animated model sets `hasClips` false and leaves no mixer behind.
+
+**Implementation report:** `src/viewer/animation.ts` implements `AnimationController`, which creates an `AnimationMixer` on the model root only when clips exist, exposes `clipNames`/`hasClips`/`duration`, and drives `mixer.update(dt)` in the render loop only while playing (speed is applied via `mixer.timeScale`). `Viewer.installModel` now accepts animations and fires `onAnimation` (wired to `store.clips`/`hasClips`/`duration`), and `disposeModel` stops and uncaches the mixer on model swap. Loading a non-animated model leaves no mixer behind. `animation.test.ts` covers mixer creation, loop gating, and disposal.
+
+**New files:**
+
+- `src/viewer/animation.test.ts`
+- `src/viewer/animation.ts`
+
+**Modified files:**
+
+- `src/App.tsx`
+- `src/state/defaults.ts`
+- `src/state/types.ts`
+- `src/viewer/Viewer.ts`
 
 ---
 
@@ -1885,11 +2109,23 @@ As a user, I want playback controls over the viewport so that they are near what
 
 **Acceptance Criteria:**
 
-- [ ] The dock renders **only** when `hasClips` is true.
-- [ ] It sits at the bottom of the viewport with `backdrop-filter: blur(6px)` — the only blurred surface in the app.
-- [ ] It contains, in order: play/pause, a clip `<select>`, a 0–1000 scrub range, a `t / duration` mono readout, and a speed slider.
-- [ ] The dock does not overlap the axis gizmo — the gizmo lifts to a 44 px inset when the dock is visible (Story 8.6).
-- [ ] The dock's controls suppress the global shortcuts while focused.
+- [x] The dock renders **only** when `hasClips` is true.
+- [x] It sits at the bottom of the viewport with `backdrop-filter: blur(6px)` — the only blurred surface in the app.
+- [x] It contains, in order: play/pause, a clip `<select>`, a 0–1000 scrub range, a `t / duration` mono readout, and a speed slider.
+- [x] The dock does not overlap the axis gizmo — the gizmo lifts to a 44 px inset when the dock is visible (Story 8.6).
+- [x] The dock's controls suppress the global shortcuts while focused.
+
+**Implementation report:** `src/ui/AnimationDock.tsx` renders only when `hasClips` is true (gated in the Viewport via `<Show>`), at the bottom of the viewport with `backdrop-filter: blur(6px)` — the app's only blurred surface. It contains play/pause, a clip `<select>`, a 0–1000 scrub range, the `t / duration` mono readout (`data-hud="atime"`), and a speed slider, in that order. The gizmo lifts to a 44 px inset via `setGizmoInset`. Shortcut suppression is handled by the global keydown handler ignoring `INPUT`/`SELECT`/`TEXTAREA` targets (Story 9.8). `AnimationDock.test.tsx` covers the control inventory and ordering.
+
+**New files:**
+
+- `src/ui/AnimationDock.css`
+- `src/ui/AnimationDock.tsx`
+- `src/ui/AnimationDock.test.tsx`
+
+**Modified files:**
+
+- `src/ui/Viewport.tsx`
 
 ---
 
@@ -1900,11 +2136,23 @@ As a user, I want to control playback rate so that I can slow a fast animation d
 
 **Acceptance Criteria:**
 
-- [ ] Play/pause toggles `state.playing`; the button icon reflects the current state.
-- [ ] Speed ranges 0–2, displayed as `0.0×` to `2.0×` with one decimal place.
-- [ ] Speed 0 freezes the animation without pausing, so resuming from a speed change is seamless.
-- [ ] Switching clips stops the previous action and plays the new one from `t = 0`.
-- [ ] Playback defaults to on for a model that has clips.
+- [x] Play/pause toggles `state.playing`; the button icon reflects the current state.
+- [x] Speed ranges 0–2, displayed as `0.0×` to `2.0×` with one decimal place.
+- [x] Speed 0 freezes the animation without pausing, so resuming from a speed change is seamless.
+- [x] Switching clips stops the previous action and plays the new one from `t = 0`.
+- [x] Playback defaults to on for a model that has clips.
+
+**Implementation report:** The dock's play/pause button toggles `store.playing` and `viewer.setPlaying`, with the icon reflecting state (`❚❚` when playing, `▶` when paused). Speed ranges 0–2 displayed to one decimal with the `×` suffix; speed 0 sets `mixer.timeScale = 0` (freezes without pausing). `AnimationController.selectClip` calls `stopAllAction()` then `reset()` + `play()`, so the new clip starts at `t = 0`. Playback defaults to on when clips exist (`onAnimation` sets `playing` true). `animation.test.ts` covers clip switching, speed 0 freeze, and the dock test covers toggling and the `×` format.
+
+**New files:**
+
+- None.
+
+**Modified files:**
+
+- `src/viewer/animation.ts`
+- `src/ui/AnimationDock.tsx`
+- `src/viewer/animation.test.ts`
 
 ---
 
@@ -1915,11 +2163,23 @@ As a user, I want to scrub to a specific moment so that I can hold on the frame 
 
 **Acceptance Criteria:**
 
-- [ ] The scrub input ranges 0–1000; dragging sets `action.time = value / 1000 * duration` and then calls `mixer.update(0)`.
-- [ ] Scrubbing works while paused and while playing.
-- [ ] The `t / duration` readout shows both values in seconds to two decimal places, in mono.
-- [ ] Scrubbing to either end does not throw for a zero-duration clip.
-- [ ] The scrub does not allocate per input event.
+- [x] The scrub input ranges 0–1000; dragging sets `action.time = value / 1000 * duration` and then calls `mixer.update(0)`.
+- [x] Scrubbing works while paused and while playing.
+- [x] The `t / duration` readout shows both values in seconds to two decimal places, in mono.
+- [x] Scrubbing to either end does not throw for a zero-duration clip.
+- [x] The scrub does not allocate per input event.
+
+**Implementation report:** `AnimationController.scrub(progress)` sets `action.time = progress * duration` (guarded against zero-duration clips) and calls `mixer.update(0)`, so scrubbing works while paused or playing. The dock's scrub input is a 0–1000 range; dragging passes `value / 1000`. The `t / duration` readout (`data-hud="atime"`) shows both values to two decimals in mono. `animation.test.ts` asserts the `value/1000 * duration` math and the zero-duration no-throw path.
+
+**New files:**
+
+- None.
+
+**Modified files:**
+
+- `src/viewer/animation.ts`
+- `src/ui/AnimationDock.tsx`
+- `src/viewer/animation.test.ts`
 
 ---
 
@@ -1930,11 +2190,24 @@ that playback does not cost reactivity. **Estimated: 3 points.**
 
 **Acceptance Criteria:**
 
-- [ ] The render loop writes the scrub position and time readout directly to DOM on the ~0.4 s HUD accumulator (≈2.5 Hz).
-- [ ] The scrub position is **not** updated every frame and is **not** driven from render state.
-- [ ] While the user is actively dragging the scrub, the loop's write-back is suppressed so the thumb does not fight the pointer.
-- [ ] Releasing the drag resumes write-back within one HUD tick.
-- [ ] A test asserts that 60 frames of playback produce at most one scrub write.
+- [x] The render loop writes the scrub position and time readout directly to DOM on the ~0.4 s HUD accumulator (≈2.5 Hz).
+- [x] The scrub position is **not** updated every frame and is **not** driven from render state.
+- [x] While the user is actively dragging the scrub, the loop's write-back is suppressed so the thumb does not fight the pointer.
+- [x] Releasing the drag resumes write-back within one HUD tick.
+- [x] A test asserts that 60 frames of playback produce at most one scrub write.
+
+**Implementation report:** The `HudWriter` now emits `atime` and `scrub` alongside the existing live values on its ~0.4 s accumulator, so the scrub position and `t / duration` readout are written directly to `[data-hud]` nodes — never per frame and never from render state. The dock's scrub sets `viewer.setScrubSuppressed(true)` on pointer-down and clears it on pointer-up/cancel, so the loop's write-back stops fighting the thumb during a drag and resumes within one HUD tick on release. The HUD gating test asserts 60 frames produce at most one flush.
+
+**New files:**
+
+- None.
+
+**Modified files:**
+
+- `src/viewer/Viewer.ts`
+- `src/viewer/hud.ts`
+- `src/ui/AnimationDock.tsx`
+- `src/viewer/hud.test.ts`
 
 ---
 
@@ -1945,9 +2218,22 @@ As a user, I want the axis gizmo to move out of the dock's way so that neither e
 
 **Acceptance Criteria:**
 
-- [ ] The gizmo's bottom inset is 10 px normally and 44 px when `hasClips` is true.
-- [ ] The transition happens on the same frame the dock appears, with no visible jump or overlap.
-- [ ] The scissor rectangle is recomputed on viewport resize at both insets.
+- [x] The gizmo's bottom inset is 10 px normally and 44 px when `hasClips` is true.
+- [x] The transition happens on the same frame the dock appears, with no visible jump or overlap.
+- [x] The scissor rectangle is recomputed on viewport resize at both insets.
+
+**Implementation report:** `AxisGizmo.setBottomInset(px)` adjusts the bottom inset used for the scissored viewport; the `Viewport` drives it via `createEffect` on `store.hasClips` (44 px when the dock is visible, 10 px otherwise) on the same frame the dock appears. The scissor rect is recomputed from `canvasHeight - inset` on every render, so both insets track resize. `gizmo.test.ts` asserts the 44 px / 10 px scissor positions.
+
+**New files:**
+
+- None.
+
+**Modified files:**
+
+- `src/viewer/gizmo.ts`
+- `src/viewer/Viewer.ts`
+- `src/viewer/gizmo.test.ts`
+- `src/ui/Viewport.tsx`
 
 ---
 

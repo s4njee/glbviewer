@@ -7,6 +7,8 @@ import { EnvironmentSection } from './EnvironmentSection'
 import { LightingRigSection } from './LightingRigSection'
 import { ShadowsGroundSection } from './ShadowsGroundSection'
 import { ToneMappingSection } from './ToneMappingSection'
+import { MaterialOverrideSection } from './MaterialOverrideSection'
+import { CameraSection } from './CameraSection'
 import { CameraPair } from '../../viewer/cameras'
 import { FakeRenderer } from '../../test/FakeRenderer'
 import { buildLightRig } from '../../viewer/lights'
@@ -163,5 +165,68 @@ describe('ToneMappingSection', () => {
     fireEvent.input(slider, { target: { value: '1.4' } })
     expect(store.state.exposure).toBe(1.4)
     expect(ctx.renderer.toneMappingExposure).toBe(1.4)
+  })
+})
+
+describe('MaterialOverrideSection', () => {
+  it('renders six mode chips and offset sliders', () => {
+    const { store } = makeStore()
+    render(() => <MaterialOverrideSection store={store} />)
+    for (const label of ['Original', 'Clay', 'Wireframe', 'Matcap', 'Normals', 'Unlit']) {
+      expect(screen.getByText(label)).toBeInTheDocument()
+    }
+    expect(screen.getByText('Metalness')).toBeInTheDocument()
+    expect(screen.getByText('Roughness')).toBeInTheDocument()
+  })
+
+  it('routes mode and offsets through applyMat', () => {
+    const { store } = makeStore()
+    render(() => <MaterialOverrideSection store={store} />)
+
+    fireEvent.click(screen.getByText('Clay'))
+    expect(store.state.mat).toBe('clay')
+  })
+
+  it('offsets are visually disabled outside Original mode', () => {
+    const { store } = makeStore()
+    render(() => <MaterialOverrideSection store={store} />)
+    expect(store.state.mat).toBe('original')
+    fireEvent.click(screen.getByText('Wireframe'))
+    const dim = document.querySelector('.dim-group')!
+    expect(dim.classList.contains('dimmed')).toBe(true)
+  })
+})
+
+describe('CameraSection', () => {
+  it('renders projection chips, focal, turntable, and gizmo toggle', () => {
+    const { store } = makeStore()
+    render(() => <CameraSection store={store} />)
+    expect(screen.getByText('Perspective')).toBeInTheDocument()
+    expect(screen.getByText('Orthographic')).toBeInTheDocument()
+    expect(screen.getByText('Focal')).toBeInTheDocument()
+    expect(screen.getByText('Turntable')).toBeInTheDocument()
+    expect(screen.getByText('Speed')).toBeInTheDocument()
+    expect(screen.getByText('Axis gizmo')).toBeInTheDocument()
+  })
+
+  it('switching to orthographic drives applyCam', () => {
+    const { store, ctx } = makeStore()
+    render(() => <CameraSection store={store} />)
+    fireEvent.click(screen.getByText('Orthographic'))
+    expect(store.state.ortho).toBe(true)
+    expect(ctx.cameras.mode).toBe('orthographic')
+  })
+
+  it('focal slider displays in millimetres', () => {
+    const { store } = makeStore()
+    render(() => <CameraSection store={store} />)
+    // fov 38 -> 52mm
+    expect(screen.getByText('52mm')).toBeInTheDocument()
+  })
+
+  it('turntable speed formats as a multiplier', () => {
+    const { store } = makeStore()
+    render(() => <CameraSection store={store} />)
+    expect(screen.getByText('1.4×')).toBeInTheDocument()
   })
 })

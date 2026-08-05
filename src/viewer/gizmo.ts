@@ -21,6 +21,7 @@ export class AxisGizmo {
   readonly scene = new THREE.Scene()
   readonly camera = new THREE.PerspectiveCamera(50, 1, 0.1, 10)
   private enabled = true
+  private bottomInset = GIZMO_INSET
 
   constructor() {
     this.camera.position.set(0, 0, 3.4)
@@ -54,6 +55,11 @@ export class AxisGizmo {
     this.enabled = value
   }
 
+  /** Bottom inset in CSS pixels: 10 normally, 44 when the dock is visible. */
+  setBottomInset(px: number): void {
+    this.bottomInset = px
+  }
+
   /**
    * Renders the gizmo into the bottom-right scissored viewport. Copies the
    * main camera's quaternion, clears depth, and restores the full viewport.
@@ -68,7 +74,7 @@ export class AxisGizmo {
     if (!this.enabled) return
     const pr = renderer.getPixelRatio()
     const size = GIZMO_SIZE * pr
-    const inset = GIZMO_INSET * pr
+    const inset = this.bottomInset * pr
     const x = canvasWidth - size - inset
     const y = inset
 

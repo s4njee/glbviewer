@@ -58,3 +58,20 @@ describe('AxisGizmo', () => {
     expect(renderer.viewports.length).toBe(viewportCountBefore)
   })
 })
+
+describe('AxisGizmo bottom inset', () => {
+  it('lifts to a 44px inset when the dock is visible (Story 8.6)', () => {
+    const gizmo = new AxisGizmo()
+    const renderer = new FakeRenderer()
+    const camera = new THREE.PerspectiveCamera()
+
+    gizmo.setBottomInset(44)
+    gizmo.render(renderer, camera, 800, 600)
+    // 76px box, bottom inset 44px -> y = 44.
+    expect(renderer.scissorRect?.[1]).toBe(44)
+
+    gizmo.setBottomInset(10)
+    gizmo.render(renderer, camera, 800, 600)
+    expect(renderer.scissorRect?.[1]).toBe(10)
+  })
+})

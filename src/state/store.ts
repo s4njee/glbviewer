@@ -73,11 +73,14 @@ export interface GlbStore {
   attachViewer(ctx: ViewerSceneContext): void
   /** Re-runs all six appliers with the current state — used after install. */
   runAll(): void
+  /** Fired when `gizmo` changes so the App can reach the viewer's gizmo. */
+  onGizmoChange?: (enabled: boolean) => void
 }
 
 export function createGlbStore(): GlbStore {
   const [state, setState] = createStore<State>(defaultState())
   let ctx: ViewerSceneContext | null = null
+  let gizmoListener: ((enabled: boolean) => void) | null = null
 
   function run(name: ApplierName): void {
     if (!ctx) return
@@ -113,6 +116,10 @@ export function createGlbStore(): GlbStore {
       // Setting a value to its current value does not schedule an applier run.
       if (Object.is(current, value)) return
       setState(key, value)
+      if (key === 'gizmo') {
+        gizmoListener?.(value as boolean)
+        return
+      }
       const applier = KEY_APPLIER[key]
       if (applier) run(applier)
     },
@@ -149,6 +156,9 @@ export function createGlbStore(): GlbStore {
       applyRender(s, ctx)
       applyMat(s, ctx)
       applyCam(s, ctx)
+    },
+    set onGizmoChange(fn: ((enabled: boolean) => void) | undefined) {
+      gizmoListener = fn ?? null
     },
   }
 }

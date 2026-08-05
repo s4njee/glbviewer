@@ -167,15 +167,22 @@ export function applyRender(state: State, ctx: ViewerSceneContext): void {
   }
 }
 
-/** Owns the material override modes (full cache lands in Story 7.1). */
+/** Owns the material override modes with per-mesh caching (Story 7.1–7.3). */
 export function applyMat(state: State, ctx: ViewerSceneContext): void {
   const model = ctx.model
   if (!model) return
   model.traverse((o) => {
     const mesh = o as THREE.Mesh
     if (!mesh.isMesh) return
-    const orig = (mesh.userData._orig as THREE.Material) || (mesh.userData._orig = mesh.material)
-    const list = ([] as THREE.Material[]).concat(orig)
+
+    // Cache the authored material(s) on first touch.
+    let orig = mesh.userData._orig as THREE.Material | THREE.Material[] | undefined
+    if (!orig) {
+      orig = mesh.material
+      mesh.userData._orig = orig
+    }
+    const list = Array.isArray(orig) ? orig : [orig]
+
     if (state.mat === 'original') {
       mesh.material = orig
       list.forEach((m) => {
@@ -193,30 +200,41 @@ export function applyMat(state: State, ctx: ViewerSceneContext): void {
           )
         }
       })
-    } else {
-      const cache = (mesh.userData._ov as Record<string, THREE.Material> | undefined) ?? {}
-      mesh.userData._ov = cache
-      if (!cache[state.mat]) {
-        const base = list[0] ?? {}
-        cache[state.mat] =
-          state.mat === 'clay'
-            ? new THREE.MeshStandardMaterial({ color: 0xcac3b8, roughness: 0.85, metalness: 0 })
-            : state.mat === 'wire'
-              ? new THREE.MeshBasicMaterial({ color: 0x6ea8fe, wireframe: true })
-              : state.mat === 'matcap'
-                ? new THREE.MeshMatcapMaterial({ matcap: ctx.matcap() ?? undefined })
-                : state.mat === 'normal'
-                  ? new THREE.MeshNormalMaterial()
-                  : new THREE.MeshBasicMaterial({
-                      color:
-                        (base as THREE.MeshStandardMaterial).color?.clone() ??
-                        new THREE.Color(0xffffff),
-                      map: (base as THREE.MeshStandardMaterial).map ?? null,
-                    })
-      }
-      mesh.material = cache[state.mat]!
+      return
     }
+
+    // Cache each override material per mesh per mode (allocation-free on repeat).
+    const cache = (mesh.userData._ov as Record<string, THREE.Material> | undefined) ?? {}
+    mesh.userData._ov = cache
+    if (!cache[state.mat]) {
+      const base = list[0] as THREE.MeshStandardMaterial | undefined
+      cache[state.mat] = buildOverride(state.mat, base, ctx)
+    }
+    mesh.material = cache[state.mat]!
   })
+}
+
+function buildOverride(
+  mode: string,
+  base: THREE.MeshStandardMaterial | undefined,
+  ctx: ViewerSceneContext,
+): THREE.Material {
+  switch (mode) {
+    case 'clay':
+      return new THREE.MeshStandardMaterial({ color: 0xcac3b8, roughness: 0.85, metalness: 0 })
+    case 'wire':
+      return new THREE.MeshBasicMaterial({ color: 0x6ea8fe, wireframe: true })
+    case 'matcap':
+      return new THREE.MeshMatcapMaterial({ matcap: ctx.matcap() ?? undefined })
+    case 'normal':
+      return new THREE.MeshNormalMaterial()
+    default:
+      // unlit reuses the original color and map.
+      return new THREE.MeshBasicMaterial({
+        color: base?.color?.clone() ?? new THREE.Color(0xffffff),
+        map: base?.map ?? null,
+      })
+  }
 }
 
 /** Owns projection selection, fov, and turntable settings. */

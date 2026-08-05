@@ -1,4 +1,4 @@
-import type { Object3D } from 'three'
+import type { BufferGeometry, Object3D } from 'three'
 import type { SceneNode } from './types'
 
 export const TREE_CAP = 400
@@ -21,7 +21,7 @@ export function flattenSceneGraph(root: Object3D): SceneNode[] {
         name: o.name || (isMesh ? 'mesh' : 'group'),
         depth: Math.min(depth, MAX_DEPTH),
         kind: isMesh ? 'mesh' : 'group',
-        triangles: isMesh ? countTriangles(o as { geometry: { index: { count: number } | null; attributes: { position: { count: number } } } }) : 0,
+        triangles: isMesh ? countTriangles((o as { geometry?: BufferGeometry }).geometry) : 0,
         object: o,
       })
     }
@@ -31,12 +31,11 @@ export function flattenSceneGraph(root: Object3D): SceneNode[] {
   return out
 }
 
-export function countTriangles(geo: {
-  index?: { count: number } | null
-  attributes: { position?: { count: number } }
-}): number {
-  if (geo.index) return Math.round(geo.index.count / 3)
-  const pos = geo.attributes.position
+export function countTriangles(geo?: BufferGeometry): number {
+  if (!geo) return 0
+  const index = geo.getIndex()
+  const pos = geo.getAttribute('position')
+  if (index) return Math.round(index.count / 3)
   return pos ? Math.round(pos.count / 3) : 0
 }
 

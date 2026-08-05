@@ -4,7 +4,7 @@ export interface GroundKit {
   grid: THREE.GridHelper
   catcher: THREE.Mesh
   contact: THREE.Mesh
-  boxHelper: THREE.LineSegments
+  boxHelper: THREE.Box3Helper
 }
 
 /**

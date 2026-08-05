@@ -18,14 +18,19 @@ interface TreeRowProps {
 export function TreeRow(props: TreeRowProps) {
   const n = () => props.node
   const visible = () => n().object.visible
+  const onSelect = () => props.onSelect()
   return (
     <div
       class="tree-row"
       classList={{ 'tree-row-selected': props.selected }}
       style={{ 'padding-left': `${6 + n().depth * 11}px` }}
-      onClick={props.onSelect}
+      onClick={onSelect}
     >
-      <span class="tree-dot" classList={{ 'tree-dot-group': n().kind === 'group' }} aria-hidden="true" />
+      <span
+        class="tree-dot"
+        classList={{ 'tree-dot-group': n().kind === 'group' }}
+        aria-hidden="true"
+      />
       <span class="tree-name" classList={{ 'tree-name-hidden': !visible() }}>
         {n().name}
       </span>

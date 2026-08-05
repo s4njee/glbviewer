@@ -1,4 +1,3 @@
-import { Show } from 'solid-js'
 import type { GlbStore } from '../state/store'
 import './StatsPanel.css'
 
@@ -12,7 +11,7 @@ interface StatsPanelProps {
  * `data-hud` attributes and are written directly by the viewer's HUD writer.
  */
 export function StatsPanel(props: StatsPanelProps) {
-  const s = () => props.store.state
+  void props
   return (
     <div class="stats-panel">
       <div class="stats-title">STATISTICS</div>
@@ -32,7 +31,9 @@ export function StatsPanel(props: StatsPanelProps) {
         <span>file size</span>
         <span data-hud="size">—</span>
         <span>fps</span>
-        <span data-hud="fps" class="stats-fps">—</span>
+        <span data-hud="fps" class="stats-fps">
+          —
+        </span>
       </div>
 
       <div class="stats-title">BOUNDING BOX</div>
