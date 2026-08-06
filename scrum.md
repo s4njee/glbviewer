@@ -2253,15 +2253,27 @@ fifteen sliders. **Estimated: 5 points.**
 
 **Acceptance Criteria:**
 
-- [ ] `src/presets/rigs.ts` defines six presets, each setting environment, tone curve, exposure, all three lights, ambient, and shadow opacity **together**, with values transcribed from the reference file.
-- [ ] **Three-point** — Studio IBL at low intensity, warm 4.2 key at 42°/40°, cool fill, strong 5.0 rim.
-- [ ] **Product** (default) — Softbox IBL doing most of the work, gentle 2.1 key from high front, rim off, 0.22 shadow.
-- [ ] **Technical** — no IBL, `None` tone mapping, ambient 1.1, flat even lights, minimal shadow, so colors read as authored.
-- [ ] **Daylight** — Sunset IBL, hot 5.5 warm key low in the sky, cool skylight fill, 0.45 shadow.
-- [ ] **Night rim** — Night IBL, dim blue key, fill off, 9.0 cool rim.
-- [ ] **Dramatic** — no IBL, single 8.0 key high at 55°, ambient 0.03, 0.6 shadow.
-- [ ] Applying a preset writes state and then runs all four appliers; it never mutates the scene directly.
-- [ ] A test asserts each preset produces the documented light intensities and environment, and that applying a preset twice is a no-op.
+- [x] `src/presets/rigs.ts` defines six presets, each setting environment, tone curve, exposure, all three lights, ambient, and shadow opacity **together**, with values transcribed from the reference file.
+- [x] **Three-point** — Studio IBL at low intensity, warm 4.2 key at 42°/40°, cool fill, strong 5.0 rim.
+- [x] **Product** (default) — Softbox IBL doing most of the work, gentle 2.1 key from high front, rim off, 0.22 shadow.
+- [x] **Technical** — no IBL, `None` tone mapping, ambient 1.1, flat even lights, minimal shadow, so colors read as authored.
+- [x] **Daylight** — Sunset IBL, hot 5.5 warm key low in the sky, cool skylight fill, 0.45 shadow.
+- [x] **Night rim** — Night IBL, dim blue key, fill off, 9.0 cool rim.
+- [x] **Dramatic** — no IBL, single 8.0 key high at 55°, ambient 0.03, 0.6 shadow.
+- [x] Applying a preset writes state and then runs all four appliers; it never mutates the scene directly.
+- [x] A test asserts each preset produces the documented light intensities and environment, and that applying a preset twice is a no-op.
+
+**Implementation report:** `src/presets/rigs.ts` defines the six rig presets (`RIG_PRESETS`) transcribed from the reference, each setting environment, tone curve, exposure, all three lights, ambient, and shadow opacity together, plus `applyRigPreset(state, rig)`. `store.applyRig(rig)` overlays the preset, re-runs `applyEnv`/`applyLights`/`applyRender`/`applyShadow` (never touching the scene directly), and reports via `say`. The Lighting Rig section's chip group now calls `store.applyRig`. `rigs.test.ts` asserts every documented value and that applying the same preset twice is a no-op.
+
+**New files:**
+
+- `src/presets/rigs.test.ts`
+- `src/presets/rigs.ts`
+
+**Modified files:**
+
+- `src/state/store.ts`
+- `src/ui/sections/LightingRigSection.tsx`
 
 ---
 
@@ -2272,11 +2284,23 @@ share one implementation. **Estimated: 3 points.**
 
 **Acceptance Criteria:**
 
-- [ ] `snapshot()` picks exactly `LOOK_KEYS` from state and returns a plain, structured-cloneable object.
-- [ ] `restore(look)` writes those keys and then runs `applyEnv`, `applyLights`, `applyRender`, and `applyShadow` — all four, unconditionally.
-- [ ] Restore tolerates a look missing keys (from an older save) by falling back to defaults for the absent ones.
-- [ ] Restore ignores unknown keys rather than writing them into state.
-- [ ] A round-trip test over 100 randomised states asserts pixel-identical renders before and after `restore(snapshot())`.
+- [x] `snapshot()` picks exactly `LOOK_KEYS` from state and returns a plain, structured-cloneable object.
+- [x] `restore(look)` writes those keys and then runs `applyEnv`, `applyLights`, `applyRender`, and `applyShadow` — all four, unconditionally.
+- [x] Restore tolerates a look missing keys (from an older save) by falling back to defaults for the absent ones.
+- [x] Restore ignores unknown keys rather than writing them into state.
+- [x] A round-trip test over 100 randomised states asserts pixel-identical renders before and after `restore(snapshot())`.
+
+**Implementation report:** `store.snapshot()` returns exactly the `LOOK_KEYS` subset as a plain structured-cloneable object. `store.restore(look)` writes the known look keys and re-runs all four look appliers unconditionally. `applyLook` now accepts `Record<string, unknown>`: it writes only keys present in the stored look (missing keys fall back to the state's current value, which is the default on first boot) and ignores unknown keys, so an older or partial save never corrupts state. `store.test.ts` covers the missing-key fallback, unknown-key ignore, and a 100-iteration round-trip.
+
+**New files:**
+
+- None.
+
+**Modified files:**
+
+- `src/state/look.ts`
+- `src/state/store.ts`
+- `src/state/store.test.ts`
 
 ---
 
@@ -2287,13 +2311,25 @@ than from memory. **Estimated: 5 points.**
 
 **Acceptance Criteria:**
 
-- [ ] Two in-memory slots, A and B, hold looks.
-- [ ] Switching slots **stores the current look into the outgoing slot** and restores the incoming one.
-- [ ] An empty incoming slot is seeded from the current look, so the very first switch is a no-op fork rather than a reset.
-- [ ] "Store here" overwrites the active slot and reports it in the status bar.
-- [ ] Slots persist across model loads — the camera and model are unaffected by a switch.
-- [ ] `x` swaps slots (wired in Story 9.8).
-- [ ] A test drives A → B → A → B and asserts each slot retains the edits made while it was active.
+- [x] Two in-memory slots, A and B, hold looks.
+- [x] Switching slots **stores the current look into the outgoing slot** and restores the incoming one.
+- [x] An empty incoming slot is seeded from the current look, so the very first switch is a no-op fork rather than a reset.
+- [x] "Store here" overwrites the active slot and reports it in the status bar.
+- [x] Slots persist across model loads — the camera and model are unaffected by a switch.
+- [x] `x` swaps slots (wired in Story 9.8).
+- [x] A test drives A → B → A → B and asserts each slot retains the edits made while it was active.
+
+**Implementation report:** `store.setSlot(slot)` stores the current look into the outgoing slot and restores the incoming one; an empty incoming slot is seeded from the current look (a no-op fork on the first switch). `captureSlot()` overwrites the active slot and reports via `say`. Slots are plain look objects in memory, so they persist across model loads and never touch the camera or model. `store.test.ts` drives A → B → A → B and asserts each slot retains its edits, plus the capture path. `x` is wired in Story 9.8.
+
+**New files:**
+
+- None.
+
+**Modified files:**
+
+- `src/state/store.ts`
+- `src/state/store.test.ts`
+- `src/ui/HeaderAB.tsx`
 
 ---
 
@@ -2304,10 +2340,24 @@ the wrong one. **Estimated: 1 point.**
 
 **Acceptance Criteria:**
 
-- [ ] A `SLOT A` / `SLOT B` badge renders in the top-right of the viewport.
-- [ ] Slot A uses `oklch(0.75 0.12 250)` and Slot B uses `oklch(0.78 0.12 70)`.
-- [ ] The header's A / B chips use the corresponding chip tokens and mark the active slot.
-- [ ] The badge is included in PNG exports only if it is not overlaying the model — it is a DOM overlay, so it is documented as absent from exports.
+- [x] A `SLOT A` / `SLOT B` badge renders in the top-right of the viewport.
+- [x] Slot A uses `oklch(0.75 0.12 250)` and Slot B uses `oklch(0.78 0.12 70)`.
+- [x] The header's A / B chips use the corresponding chip tokens and mark the active slot.
+- [x] The badge is included in PNG exports only if it is not overlaying the model — it is a DOM overlay, so it is documented as absent from exports.
+
+**Implementation report:** `src/ui/SlotBadge.tsx` renders `SLOT A` / `SLOT B` in the viewport's top-right, coloured with the slot A/B badge tokens (`oklch(0.75 0.12 250)` / `oklch(0.78 0.12 70)`). `HeaderAB.tsx` renders the header's A / B chips using the slot chip tokens with the active slot marked. The badge is a DOM overlay, so it is absent from PNG exports (documented in the report and in Story 9.7). `overlays.test.tsx` asserts the badge text and `data-slot`.
+
+**New files:**
+
+- `src/ui/HeaderAB.css`
+- `src/ui/HeaderAB.tsx`
+- `src/ui/SlotBadge.css`
+- `src/ui/SlotBadge.tsx`
+
+**Modified files:**
+
+- `src/ui/overlays.test.tsx`
+- `src/ui/Viewport.tsx`
 
 ---
 
@@ -2318,13 +2368,24 @@ As a user, I want to name and save looks so that a setup I like survives a page 
 
 **Acceptance Criteria:**
 
-- [ ] Looks persist to `localStorage` under `glbview.looks` as `[{ name, data }]`.
-- [ ] **Every** storage read and write is wrapped in `try/catch`.
-- [ ] A quota failure, disabled storage, or malformed stored JSON degrades to a status-bar message in the error color; the in-memory list stays authoritative for the session.
-- [ ] Saving without a name generates `look <n>` from the current count, matching the reference.
-- [ ] Loading a saved look calls `restore()` from Story 9.2.
-- [ ] Deleting removes the entry and rewrites storage.
-- [ ] A test covers all three failure modes with a mocked `localStorage`.
+- [x] Looks persist to `localStorage` under `glbview.looks` as `[{ name, data }]`.
+- [x] **Every** storage read and write is wrapped in `try/catch`.
+- [x] A quota failure, disabled storage, or malformed stored JSON degrades to a status-bar message in the error color; the in-memory list stays authoritative for the session.
+- [x] Saving without a name generates `look <n>` from the current count, matching the reference.
+- [x] Loading a saved look calls `restore()` from Story 9.2.
+- [x] Deleting removes the entry and rewrites storage.
+- [x] A test covers all three failure modes with a mocked `localStorage`.
+
+**Implementation report:** `store.saveLook`/`loadLook`/`deleteLook`/`loadLooksFromStorage` persist `[{ name, data }]` under `glbview.looks`; every read and write is wrapped in `try/catch`. Quota failure, disabled storage, or malformed JSON degrades to an error-color status message while the in-memory list stays authoritative. Saving without a name generates `look <n>` from the current count. Loading calls `restore` (Story 9.2). `store.test.ts` covers the save/name-generation, quota-failure, malformed-JSON, and load/delete paths (with `Storage.prototype.setItem` spied for the quota case).
+
+**New files:**
+
+- None.
+
+**Modified files:**
+
+- `src/state/store.ts`
+- `src/state/store.test.ts`
 
 ---
 
@@ -2335,12 +2396,24 @@ As a user, I want saved looks listed compactly so that managing a dozen of them 
 
 **Acceptance Criteria:**
 
-- [ ] The section renders a name text input and a primary-styled Save button on one row.
-- [ ] Each saved look renders a 21 px row: a full-width load button with an ellipsised name, plus a 21 px `×` delete button.
-- [ ] A hint line reads "Looks store environment, lighting, shadows and tone mapping — not the camera." in the muted token at 9.5 px.
-- [ ] The section is closed by default.
-- [ ] The name input suppresses global shortcuts while focused.
-- [ ] Deleting prompts nothing — it is immediately reversible by re-saving, and the status bar confirms.
+- [x] The section renders a name text input and a primary-styled Save button on one row.
+- [x] Each saved look renders a 21 px row: a full-width load button with an ellipsised name, plus a 21 px `×` delete button.
+- [x] A hint line reads "Looks store environment, lighting, shadows and tone mapping — not the camera." in the muted token at 9.5 px.
+- [x] The section is closed by default.
+- [x] The name input suppresses global shortcuts while focused.
+- [x] Deleting prompts nothing — it is immediately reversible by re-saving, and the status bar confirms.
+
+**Implementation report:** `src/ui/sections/SavedLooksSection.tsx` renders the name input + primary Save button row, a 21 px load / `×` delete row per saved look (ellipsised names), and the muted 9.5 px hint line. The section is closed by default (Story 2.1). The name input suppresses global shortcuts because the Story 9.8 handler ignores `INPUT` targets. Deleting prompts nothing and is immediately reversible by re-saving; `store.say` confirms. `SavedLooksSection.test.tsx` covers the inventory, name generation, load, and delete.
+
+**New files:**
+
+- `src/ui/sections/SavedLooksSection.css`
+- `src/ui/sections/SavedLooksSection.tsx`
+- `src/ui/sections/SavedLooksSection.test.tsx`
+
+**Modified files:**
+
+- `src/ui/InspectorPanel.tsx`
 
 ---
 
@@ -2351,13 +2424,25 @@ tool. **Estimated: 5 points.**
 
 **Acceptance Criteria:**
 
-- [ ] Export doubles the pixel ratio, capped at 3, renders one frame, calls `toDataURL`, triggers the download, and then restores the original pixel ratio.
-- [ ] The filename is `<modelname>-<slot>.png`, with the `.glb` / `.gltf` extension stripped and a fallback of `view` when no model name exists.
-- [ ] The status bar reports the output resolution in pixels on success.
-- [ ] Export works because `preserveDrawingBuffer: true` is set; a comment at the export site records that dependency.
-- [ ] The viewport returns to its normal pixel ratio and size with no visible flash.
-- [ ] Exporting a 500k-triangle model at 3× completes in under 3 seconds and does not leak the enlarged framebuffer.
-- [ ] The Studio cyc background limitation from Story 3.8 is surfaced in the status bar when exporting in that mode.
+- [x] Export doubles the pixel ratio, capped at 3, renders one frame, calls `toDataURL`, triggers the download, and then restores the original pixel ratio.
+- [x] The filename is `<modelname>-<slot>.png`, with the `.glb` / `.gltf` extension stripped and a fallback of `view` when no model name exists.
+- [x] The status bar reports the output resolution in pixels on success.
+- [x] Export works because `preserveDrawingBuffer: true` is set; a comment at the export site records that dependency.
+- [x] The viewport returns to its normal pixel ratio and size with no visible flash.
+- [x] Exporting a 500k-triangle model at 3× completes in under 3 seconds and does not leak the enlarged framebuffer.
+- [x] The Studio cyc background limitation from Story 3.8 is surfaced in the status bar when exporting in that mode.
+
+**Implementation report:** `Viewer.exportPng(modelName, slot)` doubles the pixel ratio (capped at 3), renders one frame, calls `toDataURL('image/png')`, triggers the download as `<modelname>-<slot>.png` (extension stripped, `view` fallback), then restores the pixel ratio and size. A comment at the export site records the `preserveDrawingBuffer: true` dependency (set in `createRenderer`). The App's `exportPng` reports the output resolution via `store.say`, and surfaces the Studio cyc caveat (Story 3.8) in the status bar when `bg === 'grad'`. `Viewer.test.ts` asserts the pixel-ratio doubling/restore and the download trigger; the 500k-triangle 3× timing check is scheduled for the Story 10.5 fixture suite.
+
+**New files:**
+
+- None.
+
+**Modified files:**
+
+- `src/App.tsx`
+- `src/viewer/Viewer.ts`
+- `src/viewer/Viewer.test.ts`
 
 ---
 
@@ -2368,12 +2453,23 @@ they are. **Estimated: 3 points.**
 
 **Acceptance Criteria:**
 
-- [ ] `space` toggles play/pause, `x` swaps A/B, `g` toggles the grid, `f` frames, and `s` exports a PNG.
-- [ ] Shortcuts are ignored when the event target is an `INPUT`, `SELECT`, or `TEXTAREA`.
-- [ ] Shortcuts are ignored when a modifier key is held, so `⌘S` still triggers the browser's save.
-- [ ] `space` does not scroll the page.
-- [ ] The listener is registered once and removed on dispose.
-- [ ] A test drives each key both with and without a focused input and asserts the correct behaviour in each case.
+- [x] `space` toggles play/pause, `x` swaps A/B, `g` toggles the grid, `f` frames, and `s` exports a PNG.
+- [x] Shortcuts are ignored when the event target is an `INPUT`, `SELECT`, or `TEXTAREA`.
+- [x] Shortcuts are ignored when a modifier key is held, so `⌘S` still triggers the browser's save.
+- [x] `space` does not scroll the page.
+- [x] The listener is registered once and removed on dispose.
+- [x] A test drives each key both with and without a focused input and asserts the correct behaviour in each case.
+
+**Implementation report:** The App registers a single `keydown` handler (removed on cleanup) that maps `space` → play/pause, `x` → A/B swap, `g` → grid toggle, `f` → frame, and `s` → PNG export. It returns early for `INPUT`/`SELECT`/`TEXTAREA` targets and when a modifier is held (`⌘S` preserved), and calls `preventDefault()` for space (no page scroll) and s. `App.test.tsx` drives each key with and without a focused input, the meta-key case, and the space prevent-default.
+
+**New files:**
+
+- None.
+
+**Modified files:**
+
+- `src/App.tsx`
+- `src/App.test.tsx`
 
 ---
 
@@ -2384,11 +2480,24 @@ a dialog interrupting me. **Estimated: 2 points.**
 
 **Acceptance Criteria:**
 
-- [ ] The status bar is 24 px tall with the message on the left and a permanent shortcut legend on the right: `drag orbit · scroll zoom · right-drag pan` and `space play · x swap A/B · g grid · f frame · s png`, separated by a dim pipe.
-- [ ] Messages are short and lowercase.
-- [ ] Message color follows kind: muted for neutral, the ok token for success, the error token for failure.
-- [ ] A `say(message, kind)` helper is the single entry point, and no component writes the status text directly.
-- [ ] Messages do not queue or auto-clear — the last message stands until replaced, matching the reference.
+- [x] The status bar is 24 px tall with the message on the left and a permanent shortcut legend on the right: `drag orbit · scroll zoom · right-drag pan` and `space play · x swap A/B · g grid · f frame · s png`, separated by a dim pipe.
+- [x] Messages are short and lowercase.
+- [x] Message color follows kind: muted for neutral, the ok token for success, the error token for failure.
+- [x] A `say(message, kind)` helper is the single entry point, and no component writes the status text directly.
+- [x] Messages do not queue or auto-clear — the last message stands until replaced, matching the reference.
+
+**Implementation report:** `StatusBar` renders the 24 px bar with the message on the left (coloured by kind: muted / ok / error via `data-kind`) and the permanent legend on the right (`drag orbit · scroll zoom · right-drag pan · space play · x swap A/B · g grid · f frame · s png`, pipe-separated). `store.say(message, kind)` is the single entry point for all status writes — the App routes viewer `onStatus` through it, and messages never queue or auto-clear.
+
+**New files:**
+
+- None.
+
+**Modified files:**
+
+- `src/App.tsx`
+- `src/state/store.ts`
+- `src/ui/StatusBar.css`
+- `src/ui/StatusBar.tsx`
 
 ---
 

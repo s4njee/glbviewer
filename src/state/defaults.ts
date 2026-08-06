@@ -1,3 +1,5 @@
+import { DEFAULT_KEYFRAMES } from '../viewer/keyframes'
+import { DEFAULT_LOOP_FPS, DEFAULT_LOOP_FRAMES, DEFAULT_LOOP_WIDTH } from '../export/loop'
 import type { OpenState, State } from './types'
 
 /** Default section open state, matching the reference. */
@@ -9,6 +11,7 @@ export const DEFAULT_OPEN: OpenState = {
   mat: false,
   cam: false,
   pre: false,
+  loop: false,
 }
 
 /**
@@ -27,12 +30,21 @@ export function defaultState(overrides: Partial<Pick<State, 'rig' | 'gizmo'>> = 
     tree: [],
     selected: null,
     isolated: null,
+    graphVersion: 0,
     clips: [],
     clip: 0,
     playing: true,
     speed: 1,
     hasClips: false,
     duration: 0,
+    frameCount: DEFAULT_KEYFRAMES,
+    keyframes: [],
+    frame: -1,
+    loopFormat: 'gif',
+    loopFrames: DEFAULT_LOOP_FRAMES,
+    loopFps: DEFAULT_LOOP_FPS,
+    loopWidth: DEFAULT_LOOP_WIDTH,
+    loopBusy: false,
     open: { ...DEFAULT_OPEN },
     presets: [],
     env: 'studio',

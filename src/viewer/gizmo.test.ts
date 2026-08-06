@@ -33,14 +33,33 @@ describe('AxisGizmo', () => {
     expect(last[3]).toBe(600)
   })
 
-  it('scales the gizmo viewport by pixel ratio at dpr 2', () => {
+  it('passes CSS pixels at dpr 2 — the renderer scales them itself', () => {
+    // WebGLRenderer.setViewport/setScissor multiply by the pixel ratio
+    // internally, so scaling here too drew the gizmo at 152 CSS px on Retina.
     const gizmo = new AxisGizmo()
     const renderer = new FakeRenderer()
     renderer.setPixelRatio(2)
     const camera = new THREE.PerspectiveCamera()
     gizmo.render(renderer, camera, 800, 600)
-    expect(renderer.scissorRect?.[2]).toBe(152)
-    expect(renderer.scissorRect?.[3]).toBe(152)
+    expect(renderer.scissorRect?.[2]).toBe(76)
+    expect(renderer.scissorRect?.[3]).toBe(76)
+    expect(renderer.scissorRect?.[0]).toBe(800 - 76 - 10)
+  })
+
+  it('keeps the gizmo against the right edge as the bottom inset grows', () => {
+    const gizmo = new AxisGizmo()
+    const renderer = new FakeRenderer()
+    const camera = new THREE.PerspectiveCamera()
+
+    gizmo.setBottomInset(10)
+    gizmo.render(renderer, camera, 800, 600)
+    const near = renderer.scissorRect!.slice()
+
+    // 140 clears the keyframe filmstrip; it must not shift the gizmo inward.
+    gizmo.setBottomInset(140)
+    gizmo.render(renderer, camera, 800, 600)
+    expect(renderer.scissorRect?.[0]).toBe(near[0])
+    expect(renderer.scissorRect?.[1]).toBe(140)
   })
 
   it('copies the main camera quaternion and skips the pass entirely when disabled', () => {

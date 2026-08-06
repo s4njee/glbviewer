@@ -76,3 +76,139 @@
   text-align: right;
   white-space: nowrap;
 }
+
+/* Keyframe breakdown — count input + trigger, then the filmstrip above. */
+
+.anim-frames-label {
+  font-family: var(--font-ui);
+  font-size: 9.5px;
+  color: #6b727d;
+}
+
+.anim-frames {
+  width: 40px;
+  height: 20px;
+  border-radius: var(--radius-3);
+  border: 1px solid var(--control-border);
+  background: var(--input);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 0 2px 0 4px;
+  outline: none;
+  flex-shrink: 0;
+}
+
+.anim-frames:focus-visible {
+  border-color: var(--accent);
+}
+
+.anim-breakdown {
+  width: auto;
+  padding: 0 8px;
+  font-family: var(--font-ui);
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+
+/* The strip is a separate surface stacked on the dock, so the dock row keeps
+   its fixed height whether or not a breakdown exists. */
+.anim-strip {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 48px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 9px;
+  border-radius: var(--radius-4);
+  background: rgba(20, 23, 28, 0.9);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  z-index: 3;
+}
+
+.anim-strip-frames {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  flex: 1;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.anim-frame {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+  padding: 2px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-3);
+  background: var(--button);
+  cursor: pointer;
+}
+
+.anim-frame:hover {
+  border-color: var(--accent-button-border);
+}
+
+.anim-frame.is-active {
+  border-color: var(--accent-toggle-on);
+  background: var(--accent-selected-row);
+}
+
+.anim-frame.is-active .anim-frame-time {
+  color: var(--accent-chip-text);
+}
+
+.anim-frame:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.anim-frame-img,
+.anim-frame-blank {
+  display: block;
+  height: 54px;
+  width: auto;
+  border-radius: var(--radius-2);
+}
+
+.anim-frame-blank {
+  width: 72px;
+  background: var(--chip-off);
+}
+
+.anim-frame-time {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--section-heading);
+}
+
+.anim-strip-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.anim-text-btn {
+  height: 20px;
+  padding: 0 8px;
+  border: 1px solid var(--control-border-strong);
+  border-radius: var(--radius-3);
+  background: var(--button);
+  color: #dfe4ea;
+  font-family: var(--font-ui);
+  font-size: 9.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.anim-text-btn:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}

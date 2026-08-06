@@ -9,10 +9,18 @@ import { collectStats, fmtCount } from './stats'
 import { buildLightRig, type LightRig } from './lights'
 import { buildGround, fitGround, type GroundKit } from './ground'
 import { EnvironmentResolver } from './environment'
-import { createGltfParser, type GltfParser } from './loader'
+import type { ModelParser } from './loader'
+import { formatFor, MODEL_FORMATS, SUPPORTED_LIST, type ModelFormat } from './formats'
 import { flattenSceneGraph, isolateTo, showAllIn, toggleNodeVisible } from './graph'
 import { buildMatcapTexture } from './textures'
 import { AnimationController } from './animation'
+import {
+  keyframeFileName,
+  sampleTimes,
+  thumbnailFrom,
+  THUMBNAIL_WIDTH,
+  type Keyframe,
+} from './keyframes'
 import type { ViewerSceneContext } from './context'
 import type { SceneNode, StatusKind, ViewerRenderer, ViewerState } from './types'
 
@@ -21,8 +29,12 @@ export interface ViewerOptions {
   rendererFactory?: () => ViewerRenderer
   /** Enable the axis gizmo; defaults to true. */
   gizmo?: boolean
-  /** GLTF parser; injectable for tests. Defaults to GLTFLoader + Draco. */
-  gltfParserFactory?: () => GltfParser
+  /**
+   * Model parser; injectable for tests. When set it serves every format,
+   * bypassing the per-format registry. Defaults to the registry's own parser
+   * for the file's extension.
+   */
+  modelParserFactory?: () => ModelParser
   onStatus?: (message: string, kind: StatusKind) => void
   onStats?: (stats: ReturnType<typeof collectStats>) => void
   onFileName?: (fileName: string) => void
@@ -39,6 +51,15 @@ export interface ViewerOptions {
 
 // Module-level scratch instances so the render loop allocates nothing.
 const scratchVec = new THREE.Vector3()
+const WORLD_UP = new THREE.Vector3(0, 1, 0)
+
+export interface LoopCaptureOptions {
+  frames: number
+  width: number
+  height: number
+  /** CSS colour composited under each frame, or null to keep the alpha. */
+  background: string | null
+}
 
 const DEMO_FILE_NAME = 'demo-scene.glb (procedural)'
 
@@ -65,7 +86,7 @@ export class Viewer {
   private ground!: GroundKit
   private envResolver: EnvironmentResolver | null = null
   private matcapTexture: THREE.Texture | null = null
-  private gltfParser: GltfParser | null = null
+  private readonly parsers = new Map<string, ModelParser>()
   private loadSeq = 0
   private tree: SceneNode[] = []
   private selectedId: number | null = null
@@ -108,7 +129,7 @@ export class Viewer {
       host: this.host,
       lights: this.lights,
       ground: this.ground,
-      model: this.model,
+      model: () => this.model,
       radius: () => this._r,
       matcap: () => this.matcapTexture,
       environment: (env) => this.envResolver?.resolve(env) ?? null,
@@ -192,6 +213,12 @@ export class Viewer {
   /** Loads a `File` from the picker or a drop. */
   loadFile(file: File): void {
     const name = file.name || 'model'
+    if (!formatFor(name)) {
+      const message = `unsupported format — expected ${SUPPORTED_LIST}`
+      this.options.onStatus?.(`could not open ${name} — ${message}`, 'error')
+      this.options.onLoadError?.(message)
+      return
+    }
     this.options.onStatus?.(`loading ${name}…`, 'dim')
     file
       .arrayBuffer()
@@ -200,12 +227,34 @@ export class Viewer {
   }
 
   /**
-   * Parses an ArrayBuffer and installs the resulting model. Uses a monotonic
-   * load sequence so a slower, older load is discarded when a newer one lands.
+   * Parses an ArrayBuffer with the parser its extension maps to, and installs
+   * the result. Uses a monotonic load sequence so a slower, older load is
+   * discarded when a newer one lands — including one that lost the race only
+   * because its parser chunk was still downloading.
    */
   loadArrayBuffer(buffer: ArrayBuffer, fileName: string, fileSize: number | null = null): void {
     const seq = ++this.loadSeq
-    const parser = this.gltfParser ?? (this.gltfParser = this.createParser())
+    const format = formatFor(fileName) ?? MODEL_FORMATS[0]!
+    const parser = this.resolveParser(format)
+    if (parser instanceof Promise) {
+      parser
+        .then((resolved) => {
+          if (seq !== this.loadSeq) return
+          this.runParse(resolved, buffer, fileName, fileSize, seq)
+        })
+        .catch((err) => this.handleLoadError(err, fileName))
+      return
+    }
+    this.runParse(parser, buffer, fileName, fileSize, seq)
+  }
+
+  private runParse(
+    parser: ModelParser,
+    buffer: ArrayBuffer,
+    fileName: string,
+    fileSize: number | null,
+    seq: number,
+  ): void {
     parser.parse(
       buffer,
       (result) => {
@@ -216,8 +265,33 @@ export class Viewer {
     )
   }
 
-  private createParser(): GltfParser {
-    return this.options.gltfParserFactory ? this.options.gltfParserFactory() : createGltfParser()
+  /**
+   * One parser per format key, created on first use. Synchronous for glTF and
+   * for an injected test factory, so the common path adds no microtask hop.
+   */
+  private resolveParser(format: ModelFormat): ModelParser | Promise<ModelParser> {
+    const cached = this.parsers.get(format.key)
+    if (cached) return cached
+    if (this.options.modelParserFactory) {
+      const injected = this.options.modelParserFactory()
+      this.parsers.set(format.key, injected)
+      return injected
+    }
+    const created = format.createParser()
+    if (!(created instanceof Promise)) {
+      this.parsers.set(format.key, created)
+      return created
+    }
+    return created.then((parser) => {
+      // A concurrent load of the same format may have won the race; keep one.
+      const existing = this.parsers.get(format.key)
+      if (existing) {
+        parser.dispose()
+        return existing
+      }
+      this.parsers.set(format.key, parser)
+      return parser
+    })
   }
 
   private handleLoadError(err: unknown, fileName: string): void {
@@ -302,6 +376,11 @@ export class Viewer {
     this.animation.scrub(progress)
   }
 
+  /** Seeks the active clip to an absolute time (filmstrip thumbnail clicks). */
+  seek(seconds: number): void {
+    this.animation.seek(seconds)
+  }
+
   /** Suppresses HUD scrub write-back while the user drags the scrub. */
   setScrubSuppressed(suppressed: boolean): void {
     this.scrubSuppressed = suppressed
@@ -328,6 +407,203 @@ export class Viewer {
       clips: controller.clipNames,
       hasClips: controller.hasClips,
       duration: controller.duration(),
+    }
+  }
+
+  /**
+   * Exports a PNG at 2× pixel ratio (capped at 3×) and triggers the download
+   * (Story 9.7). Relies on `preserveDrawingBuffer: true` set at construction —
+   * that flag is why `toDataURL` works after a render. Returns the output
+   * resolution in pixels, or null if the renderer is unavailable.
+   */
+  exportPng(modelName: string, slot: string): { width: number; height: number } | null {
+    if (!this.renderer) return null
+    const host = this.host
+    const w = host.clientWidth
+    const h = host.clientHeight
+    const pr = this.renderer.getPixelRatio()
+    // preserveDrawingBuffer: true (set in createRenderer) is required here.
+    this.renderer.setPixelRatio(Math.min(3, pr * 2))
+    this.renderer.setSize(w, h, false)
+    this.renderer.render(this.scene, this.cameras.active)
+    const url = this.renderer.domElement.toDataURL('image/png')
+    this.renderer.setPixelRatio(pr)
+    this.renderer.setSize(w, h, false)
+
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${(modelName || 'view').replace(/\.(glb|gltf).*$/i, '')}-${slot}.png`
+    a.click()
+    return { width: w * 2, height: h * 2 }
+  }
+
+  /**
+   * Breaks the active clip into `count` evenly spaced poses and returns a
+   * thumbnail per pose for the filmstrip. Playback is frozen for the sweep and
+   * the clip is left exactly where it was, so a running animation is unaffected.
+   */
+  extractKeyframes(count: number, thumbWidth = THUMBNAIL_WIDTH): Keyframe[] {
+    return this.sweepKeyframes(count, (time, index) => ({
+      index,
+      time,
+      url: this.captureFrameAt(time, thumbWidth),
+    }))
+  }
+
+  /**
+   * Same breakdown at export resolution (2× pixel ratio, capped at 3×), with
+   * one PNG download per frame. Each capture is handed to the browser before
+   * the next render so only one full-size image is ever held in memory.
+   * Returns the number of frames written.
+   */
+  exportKeyframePngs(modelName: string, count: number): number {
+    if (!this.renderer || !this.animation.hasClips) return 0
+    const w = this.host.clientWidth
+    const h = this.host.clientHeight
+    const pr = this.renderer.getPixelRatio()
+    this.renderer.setPixelRatio(Math.min(3, pr * 2))
+    this.renderer.setSize(w, h, false)
+    const written = this.sweepKeyframes(count, (time, index) => {
+      const url = this.captureFrameAt(time, null)
+      if (!url) return false
+      const a = document.createElement('a')
+      a.href = url
+      a.download = keyframeFileName(modelName, index)
+      a.click()
+      return true
+    })
+    this.renderer.setPixelRatio(pr)
+    this.renderer.setSize(w, h, false)
+    return written.filter(Boolean).length
+  }
+
+  /**
+   * Renders one loop of the model into `onFrame`, a frame at a time.
+   *
+   * The loop is the active animation clip when there is one, and a full 360°
+   * turntable orbit otherwise — so a static model still exports something. The
+   * same scratch canvas is handed to every call and reused, so memory stays
+   * flat no matter how many frames are requested; a caller that needs to keep
+   * a frame must copy it before returning.
+   *
+   * Awaits between frames so the encoder can yield to the UI, which is why
+   * this is async even though every render inside it is synchronous.
+   */
+  async captureLoop(
+    options: LoopCaptureOptions,
+    onFrame: (canvas: HTMLCanvasElement, index: number) => void | Promise<void>,
+  ): Promise<number> {
+    if (!this.renderer) return 0
+    const { frames, width, height, background } = options
+    const scratch = document.createElement('canvas')
+    scratch.width = width
+    scratch.height = height
+    const ctx = scratch.getContext('2d')
+    if (!ctx) return 0
+
+    const useClip = this.animation.hasClips
+    const times = useClip ? sampleTimes(this.animation.duration(), frames) : []
+    const wasPlaying = this.animation.isPlaying()
+    const resumeAt = this.animation.currentTime()
+    if (useClip) this.animation.setPlaying(false)
+
+    // Render at the export size, then restore the on-screen sizing exactly.
+    const hostW = this.host.clientWidth
+    const hostH = this.host.clientHeight
+    const pixelRatio = this.renderer.getPixelRatio()
+    this.renderer.setPixelRatio(1)
+    this.renderer.setSize(width, height, false)
+    this.cameras.setSize(width, height, this._r)
+
+    const camera = this.cameras.active
+    const startPosition = camera.position.clone()
+
+    try {
+      for (let i = 0; i < frames; i++) {
+        if (useClip) {
+          this.animation.seek(times[i]!)
+        } else {
+          // Orbit the camera about the controls target, preserving its
+          // distance and elevation — the same motion `autoRotate` produces.
+          const angle = (i / frames) * Math.PI * 2
+          const target = this.controls.target
+          camera.position.copy(startPosition).sub(target)
+          camera.position.applyAxisAngle(WORLD_UP, angle)
+          camera.position.add(target)
+          camera.lookAt(target)
+        }
+        this.renderer.render(this.scene, camera)
+        ctx.clearRect(0, 0, width, height)
+        if (background) {
+          ctx.fillStyle = background
+          ctx.fillRect(0, 0, width, height)
+        }
+        ctx.drawImage(this.renderer.domElement, 0, 0, width, height)
+        await onFrame(scratch, i)
+      }
+      return frames
+    } finally {
+      camera.position.copy(startPosition)
+      camera.lookAt(this.controls.target)
+      if (useClip) {
+        this.animation.seek(resumeAt)
+        this.animation.setPlaying(wasPlaying)
+      }
+      this.renderer.setPixelRatio(pixelRatio)
+      this.renderer.setSize(Math.max(hostW, 1), Math.max(hostH, 1), false)
+      this.cameras.setSize(Math.max(hostW, 1), Math.max(hostH, 1), this._r)
+      this.controls.update()
+    }
+  }
+
+  /** True when `captureLoop` will record the clip rather than a turntable. */
+  get loopIsClip(): boolean {
+    return this.animation.hasClips
+  }
+
+  /** Viewport aspect ratio, so an export can derive height from a width. */
+  get viewportAspect(): number {
+    const w = this.host.clientWidth
+    const h = this.host.clientHeight
+    return w > 0 && h > 0 ? w / h : 16 / 9
+  }
+
+  /**
+   * Walks the sample times with playback frozen, then restores the mixer's
+   * play state and position — the `finally` matters, since a capture that
+   * throws must not leave the clip parked mid-sweep.
+   */
+  private sweepKeyframes<T>(count: number, capture: (time: number, index: number) => T): T[] {
+    if (!this.animation.hasClips) return []
+    const times = sampleTimes(this.animation.duration(), count)
+    const wasPlaying = this.animation.isPlaying()
+    const resumeAt = this.animation.currentTime()
+    this.animation.setPlaying(false)
+    try {
+      return times.map(capture)
+    } finally {
+      this.animation.seek(resumeAt)
+      this.animation.setPlaying(wasPlaying)
+    }
+  }
+
+  /**
+   * Poses the model at `time`, renders, and reads the canvas back. Passing a
+   * `thumbWidth` downscales the result. Returns '' when the canvas cannot be
+   * read (no 2D context, no GPU) rather than aborting the whole sweep.
+   */
+  private captureFrameAt(time: number, thumbWidth: number | null): string {
+    this.animation.seek(time)
+    this.renderer.render(this.scene, this.cameras.active)
+    const canvas = this.renderer.domElement
+    try {
+      if (thumbWidth !== null) {
+        const thumb = thumbnailFrom(canvas, thumbWidth)
+        if (thumb) return thumb
+      }
+      return canvas.toDataURL('image/png')
+    } catch {
+      return ''
     }
   }
 
@@ -456,7 +732,7 @@ export class Viewer {
    * - light-rig helper geometries/materials
    * - ground kit: grid geometry/material, catcher, contact, box helper
    * - environment PMREM render targets
-   * - the GLTF/Draco parser worker pool
+   * - every format parser created this session (the glTF one owns Draco's pool)
    * - the renderer context (via forceContextLoss on full dispose)
    */
   private disposeModel(): void {
@@ -509,8 +785,8 @@ export class Viewer {
     ;(this.ground?.contact.material as THREE.Material)?.dispose()
     this.envResolver?.dispose()
     this.envResolver = null
-    this.gltfParser?.dispose()
-    this.gltfParser = null
+    for (const parser of this.parsers.values()) parser.dispose()
+    this.parsers.clear()
     this.matcapTexture?.dispose()
     this.matcapTexture = null
     this.animation.dispose()

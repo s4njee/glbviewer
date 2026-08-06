@@ -86,7 +86,7 @@ export function LightingRigSection(props: LightingRigSectionProps) {
         options={RIG_OPTIONS}
         value={s().rig}
         labelFor={(v) => RIG_LABELS[v]}
-        onChange={(v) => props.store.set('rig', v)}
+        onChange={(v) => props.store.applyRig(v)}
         ariaLabel="rig preset"
       />
       <LightGroup

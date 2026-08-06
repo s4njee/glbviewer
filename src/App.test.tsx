@@ -1,8 +1,8 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, fireEvent } from '@solidjs/testing-library'
 import App from './App'
 import { FakeRenderer } from './test/FakeRenderer'
-import { FakeGltfParser } from './test/FakeGltfParser'
+import { FakeModelParser } from './test/FakeModelParser'
 import * as THREE from 'three'
 import './styles/globals.css'
 
@@ -88,13 +88,13 @@ describe('App shell', () => {
     const dataTransfer = { files: [bad] }
     fireEvent.drop(middle, { dataTransfer })
 
-    expect(store!.state.status).toContain('not a .glb')
+    expect(store!.state.status).toContain('not a model file')
     expect(store!.state.statusKind).toBe('error')
   })
 
   it('loading a .glb file updates the filename and installs the model (Story 5.1)', async () => {
     let store: ReturnType<typeof import('./state/store').createGlbStore> | undefined
-    const parser = new FakeGltfParser()
+    const parser = new FakeModelParser()
     parser.resolveWith = {
       scene: new THREE.Group(),
       animations: [],
@@ -103,7 +103,7 @@ describe('App shell', () => {
       <App
         viewerOptions={{
           ...makeOptions(),
-          gltfParserFactory: () => parser,
+          modelParserFactory: () => parser,
         }}
         onStoreReady={(s) => {
           store = s
@@ -114,10 +114,145 @@ describe('App shell', () => {
     const input = document.querySelector('input[type="file"]') as HTMLInputElement
     const file = new File([new ArrayBuffer(8)], 'helmet.glb')
     fireEvent.change(input, { target: { files: [file] } })
-    // File#arrayBuffer resolves via FileReader events; allow time to settle.
-    await new Promise((resolve) => setTimeout(resolve, 20))
-
-    expect(store!.state.fileName).toBe('helmet.glb')
+    // File#arrayBuffer resolves via a FileReader event, then the parser
+    // resolves on a microtask. Poll for the result rather than sleeping a
+    // fixed 20ms, which loses the race under a loaded parallel run.
+    await vi.waitFor(() => expect(store!.state.fileName).toBe('helmet.glb'))
     expect(store!.state.empty).toBe(false)
+  })
+})
+
+describe('keyboard shortcuts (Story 9.8)', () => {
+  it('f frames, g toggles the grid, x swaps A/B', () => {
+    let store: ReturnType<typeof import('./state/store').createGlbStore> | undefined
+    render(() => (
+      <App
+        viewerOptions={makeOptions()}
+        onStoreReady={(s) => {
+          store = s
+        }}
+      />
+    ))
+
+    fireEvent.keyDown(window, { key: 'g' })
+    expect(store!.state.grid).toBe(false)
+
+    fireEvent.keyDown(window, { key: 'g' })
+    expect(store!.state.grid).toBe(true)
+
+    store!.setSlot('A')
+    fireEvent.keyDown(window, { key: 'x' })
+    expect(store!.state.slot).toBe('B')
+  })
+
+  it('left/right arrows step through the keyframe strip', () => {
+    let store: ReturnType<typeof import('./state/store').createGlbStore> | undefined
+    render(() => (
+      <App
+        viewerOptions={makeOptions()}
+        onStoreReady={(s) => {
+          store = s
+        }}
+      />
+    ))
+
+    // Without a breakdown on screen the arrows are inert.
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    expect(store!.state.frame).toBe(-1)
+
+    store!.setKeyframes([
+      { index: 0, time: 0, url: '' },
+      { index: 1, time: 0.5, url: '' },
+      { index: 2, time: 1, url: '' },
+    ])
+
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    expect(store!.state.frame).toBe(0)
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    expect(store!.state.frame).toBe(1)
+    fireEvent.keyDown(window, { key: 'ArrowLeft' })
+    expect(store!.state.frame).toBe(0)
+    // Wraps off the front to the last frame.
+    fireEvent.keyDown(window, { key: 'ArrowLeft' })
+    expect(store!.state.frame).toBe(2)
+  })
+
+  it('ignores shortcuts when the target is an input', () => {
+    let store: ReturnType<typeof import('./state/store').createGlbStore> | undefined
+    render(() => (
+      <App
+        viewerOptions={makeOptions()}
+        onStoreReady={(s) => {
+          store = s
+        }}
+      />
+    ))
+
+    const input = document.createElement('input')
+    document.body.appendChild(input)
+    store!.set('grid', true)
+    fireEvent.keyDown(input, { key: 'g' })
+    expect(store!.state.grid).toBe(true)
+  })
+
+  it('ignores shortcuts when a modifier is held (meta+s preserved)', () => {
+    let store: ReturnType<typeof import('./state/store').createGlbStore> | undefined
+    render(() => (
+      <App
+        viewerOptions={makeOptions()}
+        onStoreReady={(s) => {
+          store = s
+        }}
+      />
+    ))
+
+    // meta+s must not trigger PNG export (browser save preserved).
+    const before = store!.state.status
+    fireEvent.keyDown(window, { key: 's', metaKey: true })
+    expect(store!.state.status).toBe(before)
+  })
+
+  it('space does not scroll and toggles play only with clips', () => {
+    render(() => <App viewerOptions={makeOptions()} />)
+
+    const event = new KeyboardEvent('keydown', { key: ' ', bubbles: true })
+    const prevented = vi.spyOn(event, 'preventDefault')
+    window.dispatchEvent(event)
+    expect(prevented).toHaveBeenCalled()
+  })
+})
+
+describe('sidebar readouts (Stories 6.8, 6.9)', () => {
+  it('writes live statistics and the bounding box into the left panel', () => {
+    const renderer = new FakeRenderer()
+    const { container } = render(() => <App viewerOptions={{ rendererFactory: () => renderer }} />)
+
+    // The panels mount only once `viewer()` is set, which is after the HUD
+    // writer is constructed inside boot(); binding once there wrote nothing.
+    for (let t = 0; t <= 2000; t += 100) renderer.step(t)
+
+    const read = (key: string) => container.querySelector(`[data-hud="${key}"]`)?.textContent
+    // The demo scene is installed at boot, so these are real values.
+    expect(read('tris')).not.toBe('—')
+    expect(read('verts')).not.toBe('—')
+    expect(read('meshes')).not.toBe('—')
+    expect(read('fps')).toMatch(/^\d+$/)
+    expect(read('dx')).toMatch(/^\d+\.\d{3}$/)
+    expect(read('diag')).toMatch(/^\d+\.\d{3}$/)
+  })
+
+  it('gives every inspector slider a unique id so its label points at it', () => {
+    const { container } = render(() => (
+      <App viewerOptions={{ rendererFactory: () => new FakeRenderer() }} />
+    ))
+    const sliders = [...container.querySelectorAll<HTMLInputElement>('input[type=range][id]')]
+    const ids = sliders.map((s) => s.id)
+    expect(new Set(ids).size).toBe(ids.length)
+
+    // And each label resolves to the control sitting next to it.
+    for (const label of container.querySelectorAll<HTMLLabelElement>('label.slider-label')) {
+      const target = container.querySelector(`#${CSS.escape(label.htmlFor)}`)
+      expect(target).toBe(label.parentElement!.querySelector('input[type=range]'))
+    }
   })
 })

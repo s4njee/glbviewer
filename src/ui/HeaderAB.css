@@ -1,0 +1,54 @@
+.header-ab {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.ab-chip {
+  width: 22px;
+  height: 20px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-3);
+  background: transparent;
+  color: var(--label);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.ab-chip:hover {
+  color: var(--text-secondary);
+}
+
+.ab-chip.ab-active[data-slot='A'] {
+  background: var(--slot-a-chip);
+  color: var(--accent-chip-text);
+}
+
+.ab-chip.ab-active[data-slot='B'] {
+  background: var(--slot-b-chip);
+  color: var(--accent-chip-text);
+}
+
+.ab-chip:focus-visible,
+.ab-store:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.ab-store {
+  height: 20px;
+  padding: 0 8px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-3);
+  background: transparent;
+  color: var(--label);
+  font-family: var(--font-ui);
+  font-size: 9.5px;
+  cursor: pointer;
+}
+
+.ab-store:hover {
+  color: var(--text-secondary);
+}

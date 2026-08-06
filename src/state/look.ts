@@ -56,11 +56,18 @@ export function snapshot(state: State): Look {
   return out as Look
 }
 
-/** Overlays a look onto a state object, returning a new state. */
-export function applyLook(state: State, look: Look): State {
+/**
+ * Overlays a stored look onto a state object (Story 9.2). Only known look keys
+ * are written; unknown keys are ignored. Keys missing from the stored look
+ * (e.g. an older save) fall back to the state's current value — which is the
+ * default on first boot — so a partial look never corrupts state.
+ */
+export function applyLook(state: State, look: Record<string, unknown>): State {
   const out = { ...state } as State
   for (const key of LOOK_KEYS) {
-    ;(out as Record<LookKey, State[LookKey]>)[key] = look[key]
+    if (key in look && look[key] !== undefined) {
+      ;(out as Record<LookKey, State[LookKey]>)[key] = look[key] as State[LookKey]
+    }
   }
   return out
 }

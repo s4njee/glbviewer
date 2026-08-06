@@ -17,7 +17,7 @@ export function EmptyState(props: EmptyStateProps) {
     <Show when={s().empty}>
       <div class="empty-state" aria-hidden="true">
         <div class="empty-rect" />
-        <div class="empty-text">drop a .glb here — or load the demo scene</div>
+        <div class="empty-text">drop a model here — or load the demo scene</div>
       </div>
     </Show>
   )

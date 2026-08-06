@@ -1,4 +1,6 @@
 import type { SceneNode } from '../viewer/types'
+import type { Keyframe } from '../viewer/keyframes'
+import type { LoopFormat } from '../export/loop'
 
 export type StatusKind = 'dim' | 'ok' | 'error'
 export type SlotId = 'A' | 'B'
@@ -8,7 +10,7 @@ export type ToneName = 'AgX' | 'ACESFilmic' | 'Neutral' | 'Reinhard' | 'Cineon' 
 export type RigName = 'three' | 'product' | 'tech' | 'day' | 'night' | 'drama'
 export type ShadowQuality = 'hard' | 'soft' | 'ultra'
 export type MaterialMode = 'original' | 'clay' | 'wire' | 'matcap' | 'normal' | 'unlit'
-export type SectionId = 'env' | 'light' | 'shadow' | 'render' | 'mat' | 'cam' | 'pre'
+export type SectionId = 'env' | 'light' | 'shadow' | 'render' | 'mat' | 'cam' | 'pre' | 'loop'
 
 export interface OpenState {
   env: boolean
@@ -18,6 +20,7 @@ export interface OpenState {
   mat: boolean
   cam: boolean
   pre: boolean
+  loop: boolean
 }
 
 export interface SavedLook {
@@ -38,6 +41,11 @@ export interface State {
   tree: SceneNode[]
   selected: number | null
   isolated: number | null
+  /**
+   * Bumped on every graph change. Node visibility lives on the three.js object,
+   * which Solid cannot track, so rows depend on this to re-read it.
+   */
+  graphVersion: number
   // Animation
   clips: string[]
   clip: number
@@ -45,6 +53,18 @@ export interface State {
   speed: number
   hasClips: boolean
   duration: number
+  /** Keyframe breakdown: requested frame count, and the last sweep's results. */
+  frameCount: number
+  keyframes: Keyframe[]
+  /** Index of the selected keyframe, or -1 when the strip has no selection. */
+  frame: number
+  // Animated loop export
+  loopFormat: LoopFormat
+  loopFrames: number
+  loopFps: number
+  loopWidth: number
+  /** True while an export is running; the button stays disabled meanwhile. */
+  loopBusy: boolean
   // UI
   open: OpenState
   presets: SavedLook[]

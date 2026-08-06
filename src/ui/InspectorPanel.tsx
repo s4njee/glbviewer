@@ -1,4 +1,5 @@
 import type { GlbStore } from '../state/store'
+import type { Viewer } from '../viewer/Viewer'
 import { Section } from './controls/Section'
 import { EnvironmentSection } from './sections/EnvironmentSection'
 import { LightingRigSection } from './sections/LightingRigSection'
@@ -6,14 +7,18 @@ import { ShadowsGroundSection } from './sections/ShadowsGroundSection'
 import { ToneMappingSection } from './sections/ToneMappingSection'
 import { MaterialOverrideSection } from './sections/MaterialOverrideSection'
 import { CameraSection } from './sections/CameraSection'
+import { SavedLooksSection } from './sections/SavedLooksSection'
+import { LoopExportSection } from './sections/LoopExportSection'
 import './InspectorPanel.css'
 
 interface InspectorPanelProps {
   store: GlbStore
+  /** Absent until the viewport has booted; the loop export needs it. */
+  viewer?: Viewer
 }
 
 /**
- * The right-hand inspector: all seven sections in order, scrolling internally.
+ * The right-hand inspector: all eight sections in order, scrolling internally.
  * Environment, Lighting Rig, Shadows & Ground, and Tone Mapping are live
  * (Epics 3–4); the remaining bodies arrive in later epics.
  */
@@ -40,7 +45,10 @@ export function InspectorPanel(props: InspectorPanelProps) {
         <CameraSection store={store()} />
       </Section>
       <Section id="pre" title="Saved Looks" store={store()}>
-        <div class="section-stub">Saved looks land in Epic 9</div>
+        <SavedLooksSection store={store()} />
+      </Section>
+      <Section id="loop" title="Animated Export" store={store()}>
+        <LoopExportSection store={store()} viewer={props.viewer} />
       </Section>
     </div>
   )

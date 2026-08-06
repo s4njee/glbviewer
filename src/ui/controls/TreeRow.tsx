@@ -6,6 +6,8 @@ interface TreeRowProps {
   node: SceneNode
   selected: boolean
   isolated: boolean
+  /** Passed in rather than read off the object, which Solid cannot track. */
+  visible: boolean
   onSelect: () => void
   onIsolate: () => void
   onToggleVisible: () => void
@@ -17,7 +19,7 @@ interface TreeRowProps {
  */
 export function TreeRow(props: TreeRowProps) {
   const n = () => props.node
-  const visible = () => n().object.visible
+  const visible = () => props.visible
   const onSelect = () => props.onSelect()
   return (
     <div

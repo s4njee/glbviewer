@@ -82,3 +82,51 @@ describe('HudWriter', () => {
     expect(fpsNode.textContent).toBe('60')
   })
 })
+
+describe('HudWriter node binding', () => {
+  it('binds nodes that mount after the writer is constructed', () => {
+    const root = document.createElement('div')
+    document.body.appendChild(root)
+    // The writer is built inside Viewer.boot(), before the panels exist.
+    const hud = new HudWriter(root, () => source())
+
+    root.innerHTML = '<span data-hud="tris">—</span><span data-hud="meshes">—</span>'
+    hud.tick(1)
+
+    expect(root.querySelector('[data-hud="tris"]')!.textContent).toBe('12k')
+    expect(root.querySelector('[data-hud="meshes"]')!.textContent).toBe('5')
+    hud.dispose()
+  })
+
+  it('re-binds when a node is replaced, as the animation dock is on model swap', () => {
+    const root = document.createElement('div')
+    document.body.appendChild(root)
+    root.innerHTML = '<span data-hud="atime">—</span>'
+    const hud = new HudWriter(root, () => source())
+    hud.tick(1)
+    expect(root.querySelector('[data-hud="atime"]')!.textContent).toBe('0.00 / 1.00s')
+
+    // Dock unmounts (model without clips), then remounts with a fresh node.
+    root.innerHTML = ''
+    hud.tick(1)
+    root.innerHTML = '<span data-hud="atime">—</span>'
+    hud.tick(1)
+
+    expect(root.querySelector('[data-hud="atime"]')!.textContent).toBe('0.00 / 1.00s')
+    hud.dispose()
+  })
+
+  it('drives the scrub range input by value, not textContent', () => {
+    const root = document.createElement('div')
+    document.body.appendChild(root)
+    root.innerHTML = '<input type="range" data-hud="scrub" min="0" max="1000" step="1" value="0" />'
+    const hud = new HudWriter(root, () => source({ scrub: '250' }))
+
+    hud.tick(1)
+
+    const input = root.querySelector<HTMLInputElement>('[data-hud="scrub"]')!
+    expect(input.value).toBe('250')
+    expect(input.textContent).toBe('')
+    hud.dispose()
+  })
+})

@@ -23,7 +23,7 @@ function makeContext(model: THREE.Object3D | null = null): ViewerSceneContext {
     host: document.createElement('div'),
     lights: buildLightRig(),
     ground: buildGround(),
-    model,
+    model: () => model,
     radius: () => 1,
     matcap: () => null,
     environment: () => null,
@@ -42,7 +42,8 @@ function makeContext(model: THREE.Object3D | null = null): ViewerSceneContext {
 
 /** Serialises the scene surface the appliers touch for equality comparison. */
 function serialise(ctx: ViewerSceneContext): unknown {
-  const { scene, renderer, lights, ground, controls, cameras, model } = ctx
+  const { scene, renderer, lights, ground, controls, cameras } = ctx
+  const model = ctx.model()
   const mesh = model ? (model.children[0] as THREE.Mesh | undefined) : undefined
   const mat = mesh?.material
   return {
@@ -341,11 +342,11 @@ describe('applyMat caching and restore', () => {
       applyMat({ ...state, mat: 'original', metal: value }, ctx)
     }
     applyMat({ ...state, mat: 'original', metal: 0 }, ctx)
-    // Back at offset 0, metalness returns bit-for-bit to _m0.
-    expect((mesh.material as THREE.MeshStandardMaterial).metalness).toBe(
-      mesh.userData._m0 as number,
-    )
-    expect(mesh.userData._m0).toBe(0.5)
+    // Back at offset 0, metalness returns bit-for-bit to the cached baseline —
+    // which is held on the material, so shared materials do not compound.
+    const material = mesh.material as THREE.MeshStandardMaterial
+    expect(material.metalness).toBe(material.userData._m0 as number)
+    expect(material.userData._m0).toBe(0.5)
   })
 
   it('skips materials without metalness/roughness without error', () => {
@@ -374,5 +375,91 @@ describe('applyMat caching and restore', () => {
     applyMat({ ...state, mat: 'unlit' }, ctx)
     const unlit = mesh.material as THREE.MeshBasicMaterial
     expect((unlit.color as THREE.Color).getHex()).toBe(0xff8800)
+  })
+})
+
+describe('metalness / roughness offsets are per-material (Story 7.5)', () => {
+  it('does not compound the offset across meshes sharing one material', () => {
+    // glTF routinely reuses one material across many meshes.
+    const shared = new THREE.MeshStandardMaterial({ metalness: 0.2, roughness: 0.5 })
+    const root = new THREE.Group()
+    for (let i = 0; i < 5; i++) root.add(new THREE.Mesh(new THREE.BoxGeometry(), shared))
+
+    const state = { ...defaultState(), mat: 'original' as const, metal: 0.1, rough: 0.1 }
+    applyMat(state, makeContext(root))
+
+    expect(shared.metalness).toBeCloseTo(0.3, 5)
+    expect(shared.roughness).toBeCloseTo(0.6, 5)
+  })
+
+  it('stays idempotent when applied repeatedly', () => {
+    const mat = new THREE.MeshStandardMaterial({ metalness: 0.2, roughness: 0.5 })
+    const root = new THREE.Group()
+    root.add(new THREE.Mesh(new THREE.BoxGeometry(), mat))
+    const ctx = makeContext(root)
+    const state = { ...defaultState(), mat: 'original' as const, metal: 0.3, rough: -0.2 }
+
+    applyMat(state, ctx)
+    applyMat(state, ctx)
+    applyMat(state, ctx)
+
+    expect(mat.metalness).toBeCloseTo(0.5, 5)
+    expect(mat.roughness).toBeCloseTo(0.3, 5)
+  })
+
+  it('offsets each material of a multi-material mesh from its own authored value', () => {
+    const a = new THREE.MeshStandardMaterial({ metalness: 0, roughness: 0.1 })
+    const b = new THREE.MeshStandardMaterial({ metalness: 0.8, roughness: 0.9 })
+    const root = new THREE.Group()
+    root.add(new THREE.Mesh(new THREE.BoxGeometry(), [a, b]))
+
+    applyMat(
+      { ...defaultState(), mat: 'original' as const, metal: 0.1, rough: 0 },
+      makeContext(root),
+    )
+
+    expect(a.metalness).toBeCloseTo(0.1, 5)
+    expect(b.metalness).toBeCloseTo(0.9, 5)
+  })
+
+  it('tracks the slider back down rather than drifting', () => {
+    const mat = new THREE.MeshStandardMaterial({ metalness: 0.4, roughness: 0.4 })
+    const root = new THREE.Group()
+    root.add(new THREE.Mesh(new THREE.BoxGeometry(), mat))
+    const ctx = makeContext(root)
+    const base = { ...defaultState(), mat: 'original' as const, rough: 0 }
+
+    applyMat({ ...base, metal: 0.5 }, ctx)
+    expect(mat.metalness).toBeCloseTo(0.9, 5)
+    applyMat({ ...base, metal: 0 }, ctx)
+    expect(mat.metalness).toBeCloseTo(0.4, 5)
+    applyMat({ ...base, metal: -0.3 }, ctx)
+    expect(mat.metalness).toBeCloseTo(0.1, 5)
+  })
+})
+
+describe('environment rotation reaches the materials (Story 3.9)', () => {
+  it('mutates the rotation Eulers instead of replacing them', () => {
+    // three.js caches a reference to `scene.environmentRotation` on each
+    // material when its program is built. Assigning a new Euler orphans that
+    // reference and the lighting stops rotating — only the background moves.
+    const ctx = makeContext()
+    const state = defaultState()
+
+    const env = ctx.scene.environmentRotation
+    const bg = ctx.scene.backgroundRotation
+
+    applyEnv({ ...state, envRot: 90 }, ctx)
+    expect(ctx.scene.environmentRotation).toBe(env)
+    expect(ctx.scene.backgroundRotation).toBe(bg)
+    expect(env.y).toBeCloseTo(Math.PI / 2, 6)
+
+    applyEnv({ ...state, envRot: 270 }, ctx)
+    expect(ctx.scene.environmentRotation).toBe(env)
+    expect(env.y).toBeCloseTo((3 * Math.PI) / 2, 6)
+
+    applyEnv({ ...state, envRot: 0 }, ctx)
+    expect(env.y).toBe(0)
+    expect(bg.y).toBe(0)
   })
 })

@@ -29,8 +29,14 @@ export function applyEnv(state: State, ctx: ViewerSceneContext): void {
   const { scene, host } = ctx
   scene.environment = ctx.environment(state.env)
   scene.environmentIntensity = state.envInt
-  scene.environmentRotation = new THREE.Euler(0, (state.envRot * Math.PI) / 180, 0)
-  scene.backgroundRotation = new THREE.Euler(0, (state.envRot * Math.PI) / 180, 0)
+  // Mutated, never replaced: three.js caches a *reference* to this Euler on
+  // each material when its program is built (`materialProperties.envMapRotation`),
+  // so assigning a new Euler leaves every material pointing at the old one and
+  // the environment lighting never rotates — only the background, which is read
+  // fresh each frame. Mutating in place also stops allocating per slider tick.
+  const yaw = (state.envRot * Math.PI) / 180
+  scene.environmentRotation.set(0, yaw, 0)
+  scene.backgroundRotation.set(0, yaw, 0)
   scene.backgroundBlurriness = state.bgBlur
   scene.backgroundIntensity = Math.max(0.15, state.envInt)
 
@@ -130,7 +136,7 @@ export function applyShadow(state: State, ctx: ViewerSceneContext): void {
   if (state.shOpacity === 0) ground.catcher.visible = false
   ground.contact.visible = state.contact
   ground.grid.visible = state.grid
-  ground.boxHelper.visible = state.box && ctx.model !== null
+  ground.boxHelper.visible = state.box && ctx.model() !== null
 
   renderer.shadowMap.needsUpdate = true
   // Materials only need recompiling when the shadow-map type actually changed.
@@ -169,7 +175,7 @@ export function applyRender(state: State, ctx: ViewerSceneContext): void {
 
 /** Owns the material override modes with per-mesh caching (Story 7.1–7.3). */
 export function applyMat(state: State, ctx: ViewerSceneContext): void {
-  const model = ctx.model
+  const model = ctx.model()
   if (!model) return
   model.traverse((o) => {
     const mesh = o as THREE.Mesh
@@ -185,19 +191,22 @@ export function applyMat(state: State, ctx: ViewerSceneContext): void {
 
     if (state.mat === 'original') {
       mesh.material = orig
+      // The authored values are cached on the *material*, not the mesh. glTF
+      // routinely shares one material across many meshes: a per-mesh cache
+      // reads back an already-offset value on the second mesh and compounds
+      // the offset once per mesh, and on a multi-material mesh it applies the
+      // first material's base to all of them.
       list.forEach((m) => {
         const mstd = m as THREE.MeshStandardMaterial
         if (mstd.metalness != null) {
-          mstd.metalness = clamp01(
-            ((mesh.userData._m0 as number | undefined) ?? (mesh.userData._m0 = mstd.metalness)) +
-              state.metal,
-          )
+          const base =
+            (mstd.userData._m0 as number | undefined) ?? (mstd.userData._m0 = mstd.metalness)
+          mstd.metalness = clamp01(base + state.metal)
         }
         if (mstd.roughness != null) {
-          mstd.roughness = clamp01(
-            ((mesh.userData._r0 as number | undefined) ?? (mesh.userData._r0 = mstd.roughness)) +
-              state.rough,
-          )
+          const base =
+            (mstd.userData._r0 as number | undefined) ?? (mstd.userData._r0 = mstd.roughness)
+          mstd.roughness = clamp01(base + state.rough)
         }
       })
       return

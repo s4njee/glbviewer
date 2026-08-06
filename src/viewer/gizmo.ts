@@ -72,11 +72,14 @@ export class AxisGizmo {
     canvasHeight: number,
   ): void {
     if (!this.enabled) return
-    const pr = renderer.getPixelRatio()
-    const size = GIZMO_SIZE * pr
-    const inset = this.bottomInset * pr
-    const x = canvasWidth - size - inset
-    const y = inset
+    // All four values are CSS pixels: `setViewport` and `setScissor` multiply
+    // by the renderer's pixel ratio internally, so scaling here would apply it
+    // twice and draw the gizmo at double size on a HiDPI display.
+    const size = GIZMO_SIZE
+    // Only the *bottom* inset varies (to clear the dock and the keyframe
+    // strip); the gizmo stays a fixed distance from the right edge.
+    const x = canvasWidth - size - GIZMO_INSET
+    const y = this.bottomInset
 
     // (0,0,3.4) rotated by the main camera's quaternion.
     scratchQuat.copy(mainCamera.quaternion)

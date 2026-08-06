@@ -33,3 +33,7 @@
   color: var(--muted);
   margin-left: 16px;
 }
+
+.legend-pipe {
+  color: var(--divider);
+}

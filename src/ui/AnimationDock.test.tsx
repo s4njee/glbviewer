@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import { render, screen, fireEvent } from '@solidjs/testing-library'
 import { createGlbStore } from '../state/store'
+import { MAX_KEYFRAMES, MIN_KEYFRAMES } from '../viewer/keyframes'
 import { AnimationDock } from './AnimationDock'
 import { FakeRenderer } from '../test/FakeRenderer'
 import { Viewer } from '../viewer/Viewer'
@@ -52,6 +53,90 @@ describe('AnimationDock', () => {
     fireEvent.click(screen.getByLabelText('pause'))
     expect(store.state.playing).toBe(false)
     expect(screen.getByLabelText('play')).toBeInTheDocument()
+  })
+
+  it('breaks the clip into the configured number of keyframes', () => {
+    const viewer = makeViewerWithClips()
+    const store = createGlbStore()
+    store.set('clips', ['walk'])
+    store.set('hasClips', true)
+    store.set('duration', 2)
+    const toDataURL = vi
+      .spyOn(HTMLCanvasElement.prototype, 'toDataURL')
+      .mockReturnValue('data:image/png;base64,x')
+    const { container } = render(() => <AnimationDock store={store} viewer={viewer} />)
+
+    // No strip until a breakdown is requested.
+    expect(container.querySelector('.anim-strip')).toBeNull()
+
+    const frames = container.querySelector('.anim-frames') as HTMLInputElement
+    fireEvent.change(frames, { target: { value: '4' } })
+    expect(store.state.frameCount).toBe(4)
+
+    fireEvent.click(screen.getByText('break down'))
+    expect(store.state.keyframes.map((f) => f.time)).toEqual([0, 0.5, 1, 1.5])
+    expect(container.querySelectorAll('.anim-frame')).toHaveLength(4)
+    expect(screen.getByText('1.50s')).toBeInTheDocument()
+
+    toDataURL.mockRestore()
+  })
+
+  it('clamps an out-of-range frame count', () => {
+    const viewer = makeViewerWithClips()
+    const store = createGlbStore()
+    store.set('clips', ['walk'])
+    store.set('hasClips', true)
+    const { container } = render(() => <AnimationDock store={store} viewer={viewer} />)
+
+    const frames = container.querySelector('.anim-frames') as HTMLInputElement
+    fireEvent.change(frames, { target: { value: '0' } })
+    expect(store.state.frameCount).toBe(MIN_KEYFRAMES)
+    fireEvent.change(frames, { target: { value: '9999' } })
+    expect(store.state.frameCount).toBe(MAX_KEYFRAMES)
+  })
+
+  it('clicking a keyframe thumbnail pauses and seeks to that pose', () => {
+    const viewer = makeViewerWithClips()
+    const store = createGlbStore()
+    store.set('clips', ['walk'])
+    store.set('hasClips', true)
+    store.set('playing', true)
+    store.set('frameCount', 4)
+    const toDataURL = vi
+      .spyOn(HTMLCanvasElement.prototype, 'toDataURL')
+      .mockReturnValue('data:image/png;base64,x')
+    const seek = vi.spyOn(viewer, 'seek')
+    render(() => <AnimationDock store={store} viewer={viewer} />)
+
+    fireEvent.click(screen.getByText('break down'))
+    fireEvent.click(screen.getByLabelText('keyframe 3 at 1.00s'))
+
+    expect(store.state.playing).toBe(false)
+    expect(seek).toHaveBeenLastCalledWith(1)
+
+    seek.mockRestore()
+    toDataURL.mockRestore()
+  })
+
+  it('drops a stale breakdown when the clip changes', () => {
+    const viewer = makeViewerWithClips()
+    const store = createGlbStore()
+    store.set('clips', ['walk'])
+    store.set('hasClips', true)
+    const toDataURL = vi
+      .spyOn(HTMLCanvasElement.prototype, 'toDataURL')
+      .mockReturnValue('data:image/png;base64,x')
+    const { container } = render(() => <AnimationDock store={store} viewer={viewer} />)
+
+    fireEvent.click(screen.getByText('break down'))
+    expect(store.state.keyframes.length).toBeGreaterThan(0)
+
+    fireEvent.change(container.querySelector('.anim-clip') as HTMLSelectElement, {
+      target: { value: '0' },
+    })
+    expect(store.state.keyframes).toEqual([])
+
+    toDataURL.mockRestore()
   })
 
   it('speed slider formats with one decimal and the × suffix (Story 8.3)', () => {

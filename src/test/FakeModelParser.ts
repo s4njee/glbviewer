@@ -1,19 +1,19 @@
-import type { GltfParser, GltfParseResult } from '../viewer/loader'
+import type { ModelParser, ModelParseResult } from '../viewer/loader'
 
 /**
  * A controllable GLTF parser for tests: the test resolves or rejects the parse
  * explicitly, so the async pipeline can be driven deterministically (no GPU,
  * decision D12).
  */
-export class FakeGltfParser implements GltfParser {
+export class FakeModelParser implements ModelParser {
   onParse: ((buffer: ArrayBuffer) => void) | null = null
   disposed = false
-  resolveWith: GltfParseResult | null = null
+  resolveWith: ModelParseResult | null = null
   rejectWith: unknown = null
 
   parse(
     buffer: ArrayBuffer,
-    onLoad: (result: GltfParseResult) => void,
+    onLoad: (result: ModelParseResult) => void,
     onError: (error: unknown) => void,
   ): void {
     this.onParse = (b) => {

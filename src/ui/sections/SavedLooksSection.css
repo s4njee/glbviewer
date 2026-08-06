@@ -1,0 +1,101 @@
+.look-save-row {
+  display: flex;
+  gap: 4px;
+}
+
+.look-name-input {
+  flex: 1;
+  height: 21px;
+  border-radius: var(--radius-3);
+  border: 1px solid var(--control-border);
+  background: var(--input);
+  color: var(--text-secondary);
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  padding: 0 6px;
+  outline: none;
+}
+
+.look-name-input:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.look-save {
+  height: 21px;
+  padding: 0 10px;
+  border-radius: var(--radius-3);
+  border: 1px solid var(--accent-button-border);
+  background: var(--accent-button-bg);
+  color: #e4ebf6;
+  cursor: pointer;
+  font-family: var(--font-ui);
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.look-save:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.look-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.look-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 21px;
+}
+
+.look-load {
+  flex: 1;
+  height: 21px;
+  text-align: left;
+  padding: 0 6px;
+  border-radius: var(--radius-3);
+  border: 1px solid var(--divider);
+  background: var(--input);
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.look-load:hover {
+  color: var(--text-primary);
+}
+
+.look-load:focus-visible,
+.look-delete:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.look-delete {
+  width: 21px;
+  height: 21px;
+  border-radius: var(--radius-3);
+  border: 1px solid var(--divider);
+  background: transparent;
+  color: #6b727d;
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.look-delete:hover {
+  color: var(--status-error);
+}
+
+.look-hint {
+  font-size: 9.5px;
+  color: var(--muted);
+}

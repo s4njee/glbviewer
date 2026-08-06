@@ -4,7 +4,7 @@ import { createGlbStore } from '../state/store'
 import { InspectorPanel } from './InspectorPanel'
 
 describe('InspectorPanel', () => {
-  it('renders all seven sections in order', () => {
+  it('renders all eight sections in order', () => {
     const store = createGlbStore()
     const { container } = render(() => <InspectorPanel store={store} />)
     const sections = [...container.querySelectorAll('.section')].map(
@@ -18,6 +18,7 @@ describe('InspectorPanel', () => {
       'Material Override+',
       'Camera+',
       'Saved Looks+',
+      'Animated Export+',
     ])
   })
 
@@ -27,7 +28,7 @@ describe('InspectorPanel', () => {
     const open = [...container.querySelectorAll('.section-heading')].map((b) =>
       b.getAttribute('aria-expanded'),
     )
-    expect(open).toEqual(['true', 'true', 'true', 'true', 'false', 'false', 'false'])
+    expect(open).toEqual(['true', 'true', 'true', 'true', 'false', 'false', 'false', 'false'])
   })
 
   it('scrolls internally without growing the page', () => {

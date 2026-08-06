@@ -19,8 +19,13 @@ export interface ViewerSceneContext {
   host: HTMLElement
   lights: LightRig
   ground: GroundKit
-  /** Current model root, if one is installed. */
-  model: THREE.Object3D | null
+  /**
+   * Current model root, if one is installed. A function, not a value: the
+   * context object is built once and held for the app's lifetime, but the
+   * model is replaced on every load. A plain field would freeze the appliers
+   * onto whichever model happened to be installed at attach time.
+   */
+  model: () => THREE.Object3D | null
   /** The `r` invariant: max(boundingSphere radius, 0.001). */
   radius: () => number
   /** Current material override matcap texture, if built (Story 7.4). */

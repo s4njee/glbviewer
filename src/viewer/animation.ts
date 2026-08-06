@@ -74,11 +74,20 @@ export class AnimationController {
 
   /** Scrubs to a 0..1 position of the active clip's duration. */
   scrub(progress: number): void {
-    const action = this.actions[this.activeIndex]
-    if (!action) return
     const d = this.duration()
     if (d === 0) return
-    action.time = progress * d
+    this.seek(progress * d)
+  }
+
+  /**
+   * Seeks the active clip to an absolute time in seconds and evaluates the pose
+   * immediately (`update(0)`), so the next render shows it whether or not the
+   * mixer is playing. This is the primitive the keyframe breakdown steps with.
+   */
+  seek(seconds: number): void {
+    const action = this.actions[this.activeIndex]
+    if (!action) return
+    action.time = seconds
     this.mixer?.update(0)
   }
 

@@ -29,7 +29,7 @@ function makeStore() {
     host: document.createElement('div'),
     lights: buildLightRig(),
     ground: buildGround(),
-    model: null,
+    model: () => null,
     radius: () => 1,
     matcap: () => null,
     environment: () => null,

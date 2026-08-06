@@ -4,6 +4,7 @@ import { VIEW_DIRECTIONS, type ViewName } from '../viewer/cameras'
 import { EmptyState } from './EmptyState'
 import { DropOverlay } from './DropOverlay'
 import { AnimationDock } from './AnimationDock'
+import { SlotBadge } from './SlotBadge'
 import type { GlbStore } from '../state/store'
 import './Viewport.css'
 
@@ -40,11 +41,16 @@ export function Viewport(props: ViewportProps) {
     viewer()?.setView(name)
   }
 
-  // Lift the axis gizmo above the animation dock when clips are present.
+  // Lift the axis gizmo above the animation dock when clips are present, and
+  // again above the keyframe filmstrip when a breakdown is on screen.
   createEffect(() => {
     const v = viewer()
     if (!v) return
-    v.setGizmoInset(props.store.state.hasClips ? 44 : 10)
+    if (!props.store.state.hasClips) {
+      v.setGizmoInset(10)
+      return
+    }
+    v.setGizmoInset(props.store.state.keyframes.length > 0 ? 140 : 44)
   })
 
   return (
@@ -52,6 +58,7 @@ export function Viewport(props: ViewportProps) {
       <div ref={hostRef} class="viewport-host" />
       <EmptyState store={props.store} />
       <DropOverlay store={props.store} />
+      <SlotBadge store={props.store} />
       <Show when={viewer() && props.store.state.hasClips}>
         <AnimationDock store={props.store} viewer={viewer()!} />
       </Show>
