@@ -1,0 +1,17 @@
+{
+  "build": {
+    "beforeBuildCommand": "npm run build:release"
+  },
+  "bundle": {
+    "linux": {
+      "deb": {
+        "section": "graphics",
+        "desktopTemplate": "hidden-tauri.desktop",
+        "files": {
+          "/usr/share/applications/com.s4njee.glbviewer.desktop": "com.s4njee.glbviewer.desktop",
+          "/usr/share/doc/glb-viewer/": "../public-release/notices"
+        }
+      }
+    }
+  }
+}

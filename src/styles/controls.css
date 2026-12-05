@@ -78,6 +78,29 @@ input[type='color']::-moz-color-swatch {
   border-radius: var(--radius-3);
 }
 
+/* WebKitGTK can paint a light native select over the app's light text. */
+select {
+  -webkit-appearance: none;
+  appearance: none;
+  color-scheme: dark;
+  background-color: var(--input);
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--text-secondary) 50%),
+    linear-gradient(135deg, var(--text-secondary) 50%, transparent 50%);
+  background-position:
+    right 10px center,
+    right 6px center;
+  background-repeat: no-repeat;
+  background-size: 4px 4px;
+  color: var(--text-primary);
+  padding-inline: 7px 19px;
+}
+
+select option {
+  background-color: var(--input);
+  color: var(--text-primary);
+}
+
 /* Visible focus states — never suppressed outright. */
 input[type='range']:focus-visible,
 input[type='color']:focus-visible,

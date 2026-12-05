@@ -1,6 +1,7 @@
 import { createStore, reconcile } from 'solid-js/store'
 import { defaultState } from './defaults'
 import { applyLook, snapshot as takeLook, type Look } from './look'
+import { readSavedLooks, writeSavedLooks } from './savedLooks'
 import { applyRigPreset } from '../presets/rigs'
 import type { RigName, SectionId, SlotId, State } from './types'
 import type { Keyframe } from '../viewer/keyframes'
@@ -96,7 +97,7 @@ export interface GlbStore {
   deleteLook(index: number): void
   loadLooksFromStorage(): void
   /** Status messaging (Story 9.9) — the single entry point. */
-  say(message: string, kind?: 'dim' | 'ok' | 'error'): void
+  say(message: string, kind?: State['statusKind']): void
 }
 
 export function createGlbStore(): GlbStore {
@@ -231,7 +232,7 @@ export function createGlbStore(): GlbStore {
       setState('presets', presets)
       let persisted = true
       try {
-        localStorage.setItem('glbview.looks', JSON.stringify(presets))
+        writeSavedLooks(localStorage, presets)
       } catch {
         persisted = false
       }
@@ -252,18 +253,21 @@ export function createGlbStore(): GlbStore {
       presets.splice(index, 1)
       setState('presets', presets)
       try {
-        localStorage.setItem('glbview.looks', JSON.stringify(presets))
+        writeSavedLooks(localStorage, presets)
       } catch {
-        // Storage failure is non-fatal; the in-memory list stays authoritative.
+        this.say('could not persist deletion — storage unavailable', 'error')
+        return
       }
       this.say('deleted look', 'ok')
     },
     loadLooksFromStorage() {
       try {
-        const raw = localStorage.getItem('glbview.looks')
-        if (!raw) return
-        const parsed = JSON.parse(raw)
-        if (Array.isArray(parsed)) setState('presets', parsed)
+        const { looks, skipped, migrationPending } = readSavedLooks(localStorage)
+        setState('presets', looks)
+        if (migrationPending)
+          this.say('saved looks recovered, but storage could not be upgraded', 'warning')
+        else if (skipped)
+          this.say(`${skipped} saved look${skipped === 1 ? '' : 's'} could not be read`, 'warning')
       } catch {
         // Malformed or unavailable storage: degrade to the in-memory list.
         this.say('could not load saved looks', 'error')

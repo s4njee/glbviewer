@@ -10,3 +10,58 @@
   color: var(--muted);
   padding: 2px 0;
 }
+
+.project-environment {
+  margin-block: 5px;
+}
+
+.project-environment-path {
+  display: grid;
+  gap: 3px;
+  margin-block: 5px;
+  color: var(--text-secondary);
+}
+
+.project-environment-path input,
+.project-environment-path select {
+  background: var(--input);
+  color: var(--text-primary);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-3);
+  padding: 4px;
+  color-scheme: dark;
+  min-width: 0;
+}
+
+.orbit-controls {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.orbit-controls:disabled {
+  opacity: 0.65;
+}
+
+.camera-bookmarks {
+  margin-top: 6px;
+  border-top: 1px solid var(--divider);
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.camera-bookmarks h4 {
+  margin-block: 5px;
+}
+
+.camera-bookmark {
+  margin-top: 4px;
+  align-items: center;
+}
+
+.camera-bookmark > button:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

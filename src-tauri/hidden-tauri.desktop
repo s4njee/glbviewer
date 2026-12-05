@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=GLB Viewer
+Exec=glb-viewer
+Icon=glb-viewer
+Terminal=false
+NoDisplay=true

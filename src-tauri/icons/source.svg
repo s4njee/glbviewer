@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>GLB Viewer blue cube</title>
+  <path fill="#55baf9" d="M256 44 437 148 256 253 75 148Z"/>
+  <path fill="#1854bd" d="M75 148 256 253 256 462 75 357Z"/>
+  <path fill="#237fea" d="M256 253 437 148 437 357 256 462Z"/>
+  <path fill="none" stroke="#87d8ff" stroke-linecap="round" stroke-linejoin="round" stroke-width="7" d="M80 149 256 251 432 149M256 251v205"/>
+</svg>

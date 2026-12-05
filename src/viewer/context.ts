@@ -36,4 +36,5 @@ export interface ViewerSceneContext {
    * (Story 3.6). Returns null when the pipeline is unavailable (no GPU).
    */
   environment: (env: EnvName) => THREE.Texture | null
+  projectEnvironment?: () => THREE.Texture | null
 }

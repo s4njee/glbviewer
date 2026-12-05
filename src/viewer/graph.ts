@@ -4,31 +4,83 @@ import type { SceneNode } from './types'
 export const TREE_CAP = 400
 export const MAX_DEPTH = 6
 
-/**
- * Flattens a model's hierarchy depth-first into a readable list (Story 6.1):
- * the root is skipped; meshes and any node with children are included; empty
- * leaf groups are excluded; depth is capped at 6 for indentation; unnamed
- * nodes fall back to a stable synthetic name. Capped at ~400 rows.
- */
+/** Index the whole model. Only the UI is paged, so every node is searchable. */
 export function flattenSceneGraph(root: Object3D): SceneNode[] {
   const out: SceneNode[] = []
-  const walk = (o: Object3D, depth: number): void => {
-    if (out.length >= TREE_CAP) return
+  type Entry = { o: Object3D; parentId: number | null; depth: number; siblingIndex: number }
+  const rootIsGroup = !('isMesh' in root) && root.children.length > 0
+  const pending: Entry[] = rootIsGroup
+    ? root.children
+        .map((o, siblingIndex) => ({ o, parentId: null, depth: 1, siblingIndex }))
+        .reverse()
+    : [{ o: root, parentId: null, depth: 0, siblingIndex: -1 }]
+  while (pending.length) {
+    const { o, depth, parentId, siblingIndex } = pending.pop()!
     const isMesh = (o as { isMesh?: boolean }).isMesh === true
-    if (depth > 0 && (isMesh || o.children.length > 0)) {
-      out.push({
-        id: out.length,
-        name: o.name || (isMesh ? 'mesh' : 'group'),
-        depth: Math.min(depth, MAX_DEPTH),
-        kind: isMesh ? 'mesh' : 'group',
-        triangles: isMesh ? countTriangles((o as { geometry?: BufferGeometry }).geometry) : 0,
-        object: o,
-      })
+    const id = out.length
+    out.push({
+      id,
+      parentId,
+      siblingIndex,
+      hasChildren: o.children.length > 0,
+      name: o.name || (isMesh ? 'mesh' : o.type.toLowerCase()),
+      depth: Math.min(depth, MAX_DEPTH),
+      kind: isMesh ? 'mesh' : 'group',
+      triangles: isMesh ? countTriangles((o as { geometry?: BufferGeometry }).geometry) : 0,
+      object: o,
+    })
+    for (let i = o.children.length - 1; i >= 0; i--) {
+      pending.push({ o: o.children[i]!, depth: depth + 1, parentId: id, siblingIndex: i })
     }
-    for (const child of o.children) walk(child, depth + 1)
   }
-  walk(root, 0)
   return out
+}
+
+export function nodeAncestors(tree: readonly SceneNode[], id: number | null): number[] {
+  const ancestors: number[] = []
+  while (id !== null) {
+    const node: SceneNode | undefined = tree[id]
+    if (!node) break
+    ancestors.push(node.id)
+    id = node.parentId
+  }
+  return ancestors.reverse()
+}
+
+/** A ready-to-use three.js expression even when siblings share a name. */
+export function nodePath(tree: readonly SceneNode[], id: number): string {
+  return nodeAncestors(tree, id).reduce((path, index) => {
+    const child = tree[index]!.siblingIndex
+    return child < 0 ? path : `${path}.children[${child}]`
+  }, 'scene')
+}
+
+export function visibleTree(
+  tree: readonly SceneNode[],
+  search: string,
+  collapsed: ReadonlySet<number>,
+): SceneNode[] {
+  const query = search.trim().toLowerCase()
+  if (query) {
+    const matching = new Set<number>()
+    for (const node of tree) {
+      if (!node.name.toLowerCase().includes(query)) continue
+      let id: number | null = node.id
+      while (id !== null && !matching.has(id)) {
+        matching.add(id)
+        id = tree[id]?.parentId ?? null
+      }
+    }
+    return tree.filter((node) => matching.has(node.id))
+  }
+  const hidden = new Set<number>()
+  return tree.filter(({ parentId, id }) => {
+    if (parentId !== null && (hidden.has(parentId) || collapsed.has(parentId))) {
+      hidden.add(id)
+      return false
+    }
+    return true
+  })
 }
 
 export function countTriangles(geo?: BufferGeometry): number {

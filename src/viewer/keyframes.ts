@@ -1,3 +1,5 @@
+import { modelStem } from './formats'
+
 /**
  * Keyframe breakdown: turning an animated clip into N evenly spaced poses.
  * Pure sampling maths plus one canvas helper — no three.js, no framework, so
@@ -58,6 +60,5 @@ export function thumbnailFrom(source: HTMLCanvasElement, maxWidth: number): stri
 
 /** Zero-padded frame file name, e.g. `helmet-frame-003.png`. */
 export function keyframeFileName(base: string, index: number): string {
-  const name = (base || 'view').replace(/\.(glb|gltf).*$/i, '')
-  return `${name}-frame-${String(index + 1).padStart(3, '0')}.png`
+  return `${modelStem(base)}-frame-${String(index + 1).padStart(3, '0')}.png`
 }

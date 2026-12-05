@@ -1,7 +1,13 @@
-import { For, Show } from 'solid-js'
+import { createSignal, For, onCleanup, Show } from 'solid-js'
 import type { GlbStore } from '../state/store'
 import type { Viewer } from '../viewer/Viewer'
-import { clampKeyframeCount, MAX_KEYFRAMES, MIN_KEYFRAMES } from '../viewer/keyframes'
+import {
+  clampKeyframeCount,
+  keyframeFileName,
+  MAX_KEYFRAMES,
+  MIN_KEYFRAMES,
+} from '../viewer/keyframes'
+import { chooseKeyframeFolder } from '../platform/files'
 import { selectKeyframe } from './keyframeNav'
 import './AnimationDock.css'
 
@@ -19,11 +25,15 @@ interface AnimationDockProps {
 export function AnimationDock(props: AnimationDockProps) {
   const s = () => props.store.state
   const v = () => props.viewer
+  const [exporting, setExporting] = createSignal(false)
+  const [cancellation, setCancellation] = createSignal<AbortController>()
+  onCleanup(() => cancellation()?.abort())
 
   const togglePlay = () => {
     const next = !s().playing
     props.store.set('playing', next)
     v().setPlaying(next)
+    props.store.say(next ? 'animation playing' : 'animation paused', 'ok')
   }
 
   const selectClip = (index: number) => {
@@ -54,12 +64,33 @@ export function AnimationDock(props: AnimationDockProps) {
     }
   }
 
-  const exportFrames = () => {
-    const written = v().exportKeyframePngs(s().fileName, s().frameCount)
-    if (written) {
+  const exportFrames = async () => {
+    if (exporting()) return
+    setExporting(true)
+    const controller = new AbortController()
+    const { fileName, keyframes } = s()
+    let saved = 0
+    try {
+      const write = await chooseKeyframeFolder()
+      if (!write) return
+      setCancellation(controller)
+      const written = await v().captureKeyframePngs(
+        keyframes.length,
+        async (url, index) => {
+          await write(keyframeFileName(fileName, index), url)
+          saved++
+        },
+        controller.signal,
+      )
+      if (!written) throw new Error('no keyframes captured')
       props.store.say(`exported ${written} keyframe PNGs`, 'ok')
-    } else {
-      props.store.say('could not export keyframes', 'error')
+    } catch (err) {
+      const partial = saved ? ` after saving ${saved}` : ''
+      if (controller.signal.aborted) props.store.say(`keyframe export cancelled${partial}`)
+      else props.store.say(`keyframe export stopped${partial} — ${String(err)}`, 'error')
+    } finally {
+      setCancellation(undefined)
+      setExporting(false)
     }
   }
 
@@ -92,9 +123,19 @@ export function AnimationDock(props: AnimationDockProps) {
             </For>
           </div>
           <div class="anim-strip-actions">
-            <button type="button" class="anim-text-btn" onClick={exportFrames}>
-              export PNGs
+            <button
+              type="button"
+              class="anim-text-btn"
+              disabled={exporting()}
+              onClick={() => void exportFrames()}
+            >
+              {exporting() ? 'exporting…' : 'export PNGs'}
             </button>
+            <Show when={cancellation()}>
+              <button type="button" class="anim-text-btn" onClick={() => cancellation()?.abort()}>
+                Cancel export
+              </button>
+            </Show>
             <button
               type="button"
               class="anim-text-btn"
@@ -110,13 +151,15 @@ export function AnimationDock(props: AnimationDockProps) {
         <button
           type="button"
           class="anim-btn"
-          aria-label={s().playing ? 'pause' : 'play'}
+          aria-label="Pause animation"
+          aria-pressed={!s().playing}
           onClick={togglePlay}
         >
-          {s().playing ? '❚❚' : '▶'}
+          <span aria-hidden="true">{s().playing ? '❚❚' : '▶'}</span>
         </button>
         <select
           class="anim-clip"
+          aria-label="Animation clip"
           value={s().clip}
           onChange={(e) => selectClip(parseInt(e.currentTarget.value, 10))}
         >

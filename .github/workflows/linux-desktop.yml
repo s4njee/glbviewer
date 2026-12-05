@@ -1,0 +1,62 @@
+name: Linux desktop smoke
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  packaged-viewer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: Install GTK, WebKit, and the test display
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev webkit2gtk-driver xvfb xauth libgl1-mesa-dri
+      - name: Build the release installer
+        run: |
+          npm ci
+          npm run desktop:release -- --bundles deb -- --locked
+      - name: Test the browser release and standalone three.js handoff
+        env:
+          GLB_SMOKE_REVIEW: '1'
+          GLB_SMOKE_VALIDATION: '1'
+        run: |
+          export GLB_SMOKE_CHROME="$(command -v google-chrome-stable || command -v google-chrome)"
+          npm run browser:smoke
+      - name: Exercise packaged WebKitGTK
+        env:
+          GTK_THEME: Adwaita
+          GDK_BACKEND: x11
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          GLB_SMOKE_VALIDATION: '1'
+        run: |
+          cargo install tauri-driver --version 2.2.0 --locked
+          dbus-run-session -- xvfb-run --auto-servernum npm run desktop:smoke
+      - name: Test the installed package without networking
+        run: |
+          package="$(find "$PWD/src-tauri/target/release/bundle/deb" -maxdepth 1 -type f -name '*.deb' -print -quit)"
+          docker build -f scripts/Dockerfile.deb-smoke -t glbviewer-offline-smoke:ubuntu-24.04 scripts
+          docker run --rm --network none --shm-size 512m \
+            -v "$package:/fixture/viewer.deb:ro" \
+            -v "$PWD/scripts:/probe/scripts:ro" \
+            -v "$PWD/tests/fixtures:/probe/tests/fixtures:ro" \
+            -v "$(command -v node):/opt/probe/node:ro" \
+            -v "$(command -v tauri-driver):/opt/probe/tauri-driver:ro" \
+            glbviewer-offline-smoke:ubuntu-24.04 sh /probe/scripts/deb-offline-probe.sh /fixture/viewer.deb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: glb-viewer-linux-amd64-candidate
+          path: src-tauri/target/release/bundle/deb/*.deb
+          if-no-files-found: error

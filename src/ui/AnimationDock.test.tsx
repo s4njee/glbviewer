@@ -35,8 +35,10 @@ describe('AnimationDock', () => {
     const { container } = render(() => <AnimationDock store={store} viewer={viewer} />)
 
     expect(container.querySelector('.anim-dock')).toBeInTheDocument()
-    expect(screen.getByLabelText('pause')).toBeInTheDocument()
-    expect(container.querySelector('.anim-clip')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Pause animation', pressed: false }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Animation clip' })).toHaveValue('0')
     expect(container.querySelector('.anim-scrub')).toBeInTheDocument()
     expect(container.querySelector('[data-hud="atime"]')).toBeInTheDocument()
     expect(container.querySelector('.anim-speed')).toBeInTheDocument()
@@ -50,9 +52,11 @@ describe('AnimationDock', () => {
     store.set('playing', true)
     render(() => <AnimationDock store={store} viewer={viewer} />)
 
-    fireEvent.click(screen.getByLabelText('pause'))
+    fireEvent.click(screen.getByRole('button', { name: 'Pause animation', pressed: false }))
     expect(store.state.playing).toBe(false)
-    expect(screen.getByLabelText('play')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Pause animation', pressed: true }),
+    ).toBeInTheDocument()
   })
 
   it('breaks the clip into the configured number of keyframes', () => {

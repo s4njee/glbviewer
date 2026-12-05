@@ -1,9 +1,14 @@
+import { createSignal, Show } from 'solid-js'
+import { isDesktop, openDesktopEnvironment } from '../../platform/files'
 import type { GlbStore } from '../../state/store'
 import { Segmented } from '../controls/Chip'
 import { ColorRow } from '../controls/ColorRow'
 import { SliderRow } from '../controls/SliderRow'
+import { Toggle } from '../controls/Toggle'
 import { fmtDegrees, fmtPlain } from '../controls/formatters'
 import type { BgMode, EnvName } from '../../state/types'
+import type { ModelSource } from '../../viewer/modelSource'
+import type { Viewer } from '../../viewer/Viewer'
 
 const ENV_OPTIONS: readonly EnvName[] = ['studio', 'softbox', 'sunset', 'overcast', 'night', 'none']
 const ENV_LABELS: Record<EnvName, string> = {
@@ -23,6 +28,7 @@ const BG_LABELS: Record<BgMode, string> = {
 
 interface EnvironmentSectionProps {
   store: GlbStore
+  viewer?: Viewer
 }
 
 /**
@@ -31,17 +37,104 @@ interface EnvironmentSectionProps {
  */
 export function EnvironmentSection(props: EnvironmentSectionProps) {
   const s = () => props.store.state
+  const [version, refresh] = createSignal(0)
+  const [loading, setLoading] = createSignal(false)
+  const project = () => {
+    void version()
+    void s().graphVersion
+    return props.viewer?.projectEnvironment
+  }
+  let browserPicker: HTMLInputElement | undefined
+  const toggle = (active: boolean) => {
+    props.viewer?.useProjectEnvironment(active)
+    props.store.runAll()
+    refresh((v) => v + 1)
+  }
+  const choose = async (browserFile?: File) => {
+    if (!props.viewer || loading()) return
+    setLoading(true)
+    try {
+      const source: ModelSource | null = browserFile ?? (await openDesktopEnvironment())
+      if (source && (await props.viewer.loadProjectEnvironment(source))) {
+        props.store.runAll()
+        refresh((v) => v + 1)
+        props.store.say(`loaded environment ${source.name}`, 'ok')
+      }
+    } catch (error) {
+      props.store.say(
+        error instanceof Error ? error.message : 'Could not load HDR environment',
+        'error',
+      )
+    } finally {
+      setLoading(false)
+    }
+  }
   return (
     <>
       <Segmented
         options={ENV_OPTIONS}
         value={s().env}
         labelFor={(v) => ENV_LABELS[v]}
-        onChange={(v) => props.store.set('env', v)}
+        onChange={(v) => {
+          if (project()?.active) toggle(false)
+          props.store.set('env', v)
+        }}
         ariaLabel="environment preset"
       />
+      <Show when={props.viewer}>
+        <div class="project-environment node-actions">
+          <input
+            type="file"
+            hidden
+            accept=".hdr,.exr"
+            ref={browserPicker}
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0]
+              event.currentTarget.value = ''
+              if (file) void choose(file)
+            }}
+          />
+          <button
+            type="button"
+            class="header-btn"
+            disabled={loading()}
+            onClick={() => {
+              if (isDesktop()) void choose()
+              else browserPicker?.click()
+            }}
+          >
+            {loading() ? 'Loading environment…' : 'Open HDR / EXR'}
+          </button>
+        </div>
+        <Show when={project()}>
+          {(current) => (
+            <>
+              <Toggle
+                label="Use project environment"
+                checked={current().active}
+                onChange={toggle}
+              />
+              <label class="project-environment-path">
+                Handoff URL relative to setup module
+                <input
+                  type="text"
+                  value={current().url}
+                  placeholder="./lighting/studio.hdr"
+                  onChange={(event) => {
+                    if (!props.viewer?.setProjectEnvironmentUrl(event.currentTarget.value.trim())) {
+                      event.currentTarget.value = current().url
+                      props.store.say('Enter a relative .hdr or .exr URL', 'warning')
+                    } else refresh((v) => v + 1)
+                  }}
+                />
+              </label>
+            </>
+          )}
+        </Show>
+      </Show>
       <SliderRow
         label="Intensity"
+        scope="Environment"
         value={s().envInt}
         min={0}
         max={4}

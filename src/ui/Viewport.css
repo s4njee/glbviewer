@@ -20,6 +20,18 @@
   height: 100%;
 }
 
+.graphics-unavailable {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: 16px;
+  text-align: center;
+}
+
 .viewport-views {
   position: absolute;
   top: 8px;

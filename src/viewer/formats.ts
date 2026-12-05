@@ -1,4 +1,5 @@
 import { createGltfParser, type ModelParser } from './loader'
+import type { WebGLRenderer } from 'three'
 import { createFbxParser, createObjParser, createStlParser, createUsdzParser } from './parsers'
 
 export interface ModelFormat {
@@ -17,7 +18,7 @@ export interface ModelFormat {
    * added format is code-split behind a dynamic import and costs nothing until
    * a file of that type is actually opened (backlog F-5).
    */
-  createParser: () => ModelParser | Promise<ModelParser>
+  createParser: (renderer?: WebGLRenderer) => ModelParser | Promise<ModelParser>
 }
 
 export const MODEL_FORMATS: readonly ModelFormat[] = [
@@ -42,4 +43,12 @@ export const SUPPORTED_LIST = MODEL_EXTENSIONS.join(' / ')
 export function formatFor(fileName: string): ModelFormat | null {
   const lower = fileName.toLowerCase()
   return MODEL_FORMATS.find((f) => lower.endsWith(f.ext)) ?? null
+}
+
+/** Shared stem for PNG, filmstrip and animated exports. */
+export function modelStem(fileName: string): string {
+  const name = fileName.replace(/ \(procedural\)$/, '')
+  const extension = formatFor(name)?.ext
+  const stem = extension ? name.slice(0, -extension.length) : name
+  return stem.replace(/[<>:"/\\|?*\p{Cc}]/gu, '_').trim() || 'view'
 }

@@ -1,8 +1,15 @@
 dist
 node_modules
 public/draco
+public/basis
+public-release/
+vendor/basis/*.js
+vendor/basis/LICENSE-*.txt
 package-lock.json
 design_handoff_glb_viewer
 plan.md
 scrum.md
 GLB Viewer.dc.html
+
+src-tauri/target/
+src-tauri/gen/

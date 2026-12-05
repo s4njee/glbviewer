@@ -3,6 +3,7 @@ import { render, screen, fireEvent } from '@solidjs/testing-library'
 import App from './App'
 import { FakeRenderer } from './test/FakeRenderer'
 import { FakeModelParser } from './test/FakeModelParser'
+import { Viewer } from './viewer/Viewer'
 import * as THREE from 'three'
 import './styles/globals.css'
 
@@ -12,6 +13,11 @@ function makeOptions() {
 
 beforeEach(() => {
   document.body.innerHTML = ''
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+  // Every App render boots a Viewer whose demo-fixture fetch is unstubbed
+  // here, so the procedural fallback's console.warn would otherwise spam output.
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
 
 describe('App shell', () => {
@@ -220,19 +226,70 @@ describe('keyboard shortcuts (Story 9.8)', () => {
     window.dispatchEvent(event)
     expect(prevented).toHaveBeenCalled()
   })
+
+  it('space pauses and resumes the viewer without swallowing focused button activation', async () => {
+    const parser = new FakeModelParser()
+    parser.resolveWith = {
+      scene: new THREE.Group(),
+      animations: [new THREE.AnimationClip('anim', 2, [])],
+    }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(4) })),
+    )
+    const setPlaying = vi.spyOn(Viewer.prototype, 'setPlaying')
+    render(() => <App viewerOptions={{ ...makeOptions(), modelParserFactory: () => parser }} />)
+    const pause = await screen.findByRole('button', { name: 'Pause animation', pressed: false })
+
+    expect(fireEvent.keyDown(pause, { key: ' ', cancelable: true })).toBe(true)
+    expect(setPlaying).not.toHaveBeenCalled()
+    fireEvent.keyDown(window, { key: ' ' })
+    expect(setPlaying).toHaveBeenLastCalledWith(false)
+    expect(
+      screen.getByRole('button', { name: 'Pause animation', pressed: true }),
+    ).toBeInTheDocument()
+    fireEvent.keyDown(window, { key: ' ' })
+    expect(setPlaying).toHaveBeenLastCalledWith(true)
+    expect(
+      screen.getByRole('button', { name: 'Pause animation', pressed: false }),
+    ).toBeInTheDocument()
+  })
 })
 
 describe('sidebar readouts (Stories 6.8, 6.9)', () => {
-  it('writes live statistics and the bounding box into the left panel', () => {
+  it('writes live statistics and the bounding box into the left panel', async () => {
     const renderer = new FakeRenderer()
-    const { container } = render(() => <App viewerOptions={{ rendererFactory: () => renderer }} />)
+    const parser = new FakeModelParser()
+    parser.resolveWith = {
+      scene: new THREE.Group().add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1))),
+      animations: [],
+    }
+    let store: ReturnType<typeof import('./state/store').createGlbStore> | undefined
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(4) })),
+    )
+    const { container } = render(() => (
+      <App
+        viewerOptions={{
+          rendererFactory: () => renderer,
+          modelParserFactory: () => parser,
+        }}
+        onStoreReady={(s) => {
+          store = s
+        }}
+      />
+    ))
+
+    // The demo fixture installs asynchronously at boot; wait until the store
+    // sees the model before driving the render loop, so the readouts are real.
+    await vi.waitFor(() => expect(store!.state.empty).toBe(false))
 
     // The panels mount only once `viewer()` is set, which is after the HUD
     // writer is constructed inside boot(); binding once there wrote nothing.
     for (let t = 0; t <= 2000; t += 100) renderer.step(t)
 
     const read = (key: string) => container.querySelector(`[data-hud="${key}"]`)?.textContent
-    // The demo scene is installed at boot, so these are real values.
     expect(read('tris')).not.toBe('—')
     expect(read('verts')).not.toBe('—')
     expect(read('meshes')).not.toBe('—')

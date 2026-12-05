@@ -29,3 +29,10 @@ function copyDir(from, to) {
 
 copyDir(source, target)
 console.log(`Draco decoder vendored from three@0.184.0 into public/draco/`)
+
+// Keep the same KTX2 worker API as three.js, but with a transcoder that does
+// not require JavaScript eval under the packaged app's content policy.
+const basisSource = join(here, '..', 'vendor', 'basis')
+const basisTarget = join(here, '..', 'public', 'basis')
+copyDir(basisSource, basisTarget)
+console.log('Local KTX2 transcoder copied into public/basis/')

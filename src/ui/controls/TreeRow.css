@@ -16,6 +16,20 @@
   background: var(--accent-selected-row);
 }
 
+.tree-select {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-2);
+  background: transparent;
+  text-align: start;
+  cursor: pointer;
+}
+
 .tree-dot {
   width: 5px;
   height: 5px;
@@ -75,4 +89,13 @@
 .tree-icon:focus-visible {
   outline: 1px solid var(--accent);
   outline-offset: 1px;
+}
+
+.tree-branch-gap {
+  flex: 0 0 10px;
+}
+
+.tree-branch {
+  width: 10px;
+  color: var(--text-secondary);
 }

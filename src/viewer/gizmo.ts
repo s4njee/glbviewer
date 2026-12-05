@@ -60,6 +60,18 @@ export class AxisGizmo {
     this.bottomInset = px
   }
 
+  contains(x: number, y: number, width: number, height: number): boolean {
+    const right = width - GIZMO_INSET
+    const bottom = height - this.bottomInset
+    return (
+      this.enabled &&
+      x >= right - GIZMO_SIZE &&
+      x <= right &&
+      y >= bottom - GIZMO_SIZE &&
+      y <= bottom
+    )
+  }
+
   /**
    * Renders the gizmo into the bottom-right scissored viewport. Copies the
    * main camera's quaternion, clears depth, and restores the full viewport.

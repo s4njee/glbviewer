@@ -1,0 +1,5 @@
+FROM glbviewer-offline-smoke:ubuntu-24.04
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+       at-spi2-core openbox orca speech-dispatcher-espeak-ng xdotool \
+    && rm -rf /var/lib/apt/lists/*

@@ -15,6 +15,7 @@ export class AnimationController {
   private actions: THREE.AnimationAction[] = []
   private activeIndex = 0
   private playing = true
+  private speed = 1
 
   /** Installs clips from a parsed model. Returns the clip names + hasClips. */
   install(root: THREE.Object3D, clips: THREE.AnimationClip[], autoplay = true): AnimationInfo {
@@ -22,10 +23,12 @@ export class AnimationController {
     if (!clips.length) return { clips: [], hasClips: false, duration: 0 }
 
     this.mixer = new THREE.AnimationMixer(root)
+    this.mixer.timeScale = this.speed
     this.actions = clips.map((clip) => this.mixer!.clipAction(clip))
     this.activeIndex = 0
     this.playing = autoplay
     this.actions[0]!.play()
+    this.mixer.update(0)
     return {
       clips: clips.map((c, i) => c.name || `clip ${i}`),
       hasClips: true,
@@ -39,6 +42,10 @@ export class AnimationController {
 
   get clipNames(): string[] {
     return this.actions.map((a, i) => a.getClip().name || `clip ${i}`)
+  }
+
+  get clipIndex(): number {
+    return this.activeIndex
   }
 
   /** Duration in seconds of the active clip, guarded against zero-length. */
@@ -69,6 +76,7 @@ export class AnimationController {
 
   setSpeed(speed: number): void {
     // Speed 0 freezes without pausing; resuming is seamless.
+    this.speed = speed
     if (this.mixer) this.mixer.timeScale = speed
   }
 

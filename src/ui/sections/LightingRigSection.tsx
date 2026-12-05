@@ -1,3 +1,4 @@
+import { createSignal, Show } from 'solid-js'
 import type { GlbStore } from '../../state/store'
 import { Segmented } from '../controls/Chip'
 import { Toggle } from '../controls/Toggle'
@@ -5,6 +6,7 @@ import { ColorRow } from '../controls/ColorRow'
 import { SliderRow } from '../controls/SliderRow'
 import { fmtDegrees, fmtPlain } from '../controls/formatters'
 import type { RigName } from '../../state/types'
+import type { Viewer } from '../../viewer/Viewer'
 
 const RIG_OPTIONS: readonly RigName[] = ['three', 'product', 'tech', 'day', 'night', 'drama']
 const RIG_LABELS: Record<RigName, string> = {
@@ -41,6 +43,7 @@ function LightGroup(props: LightGroupProps) {
       </div>
       <SliderRow
         label="Intensity"
+        scope={props.label}
         value={s()[props.int]}
         min={0}
         max={props.intMax}
@@ -50,6 +53,7 @@ function LightGroup(props: LightGroupProps) {
       />
       <SliderRow
         label="Azimuth"
+        scope={props.label}
         value={s()[props.az]}
         min={0}
         max={360}
@@ -59,6 +63,7 @@ function LightGroup(props: LightGroupProps) {
       />
       <SliderRow
         label="Elevation"
+        scope={props.label}
         value={s()[props.el]}
         min={-20}
         max={89}
@@ -72,6 +77,7 @@ function LightGroup(props: LightGroupProps) {
 
 interface LightingRigSectionProps {
   store: GlbStore
+  viewer?: Viewer
 }
 
 /**
@@ -80,8 +86,39 @@ interface LightingRigSectionProps {
  */
 export function LightingRigSection(props: LightingRigSectionProps) {
   const s = () => props.store.state
+  const [revision, refresh] = createSignal(0)
+  const sources = () => {
+    void revision()
+    void s().tree
+    void s().graphVersion
+    return props.viewer?.lightSources
+  }
   return (
     <>
+      <Show when={sources()}>
+        {(options) => (
+          <div class="project-environment">
+            <Toggle
+              label="Viewer rig"
+              checked={options().studio}
+              onChange={(v) => {
+                props.viewer?.setStudioLights(v)
+                refresh((n) => n + 1)
+              }}
+            />
+            <Show when={options().count > 0}>
+              <Toggle
+                label={`Model lights (${options().count})`}
+                checked={options().authored}
+                onChange={(v) => {
+                  props.viewer?.setAssetLights(v)
+                  refresh((n) => n + 1)
+                }}
+              />
+            </Show>
+          </div>
+        )}
+      </Show>
       <Segmented
         options={RIG_OPTIONS}
         value={s().rig}

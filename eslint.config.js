@@ -59,7 +59,18 @@ const noSolidInsideViewer = {
 }
 
 export default tseslint.config(
-  { ignores: ['dist', 'node_modules', 'public/draco', 'design_handoff_glb_viewer'] },
+  {
+    ignores: [
+      'dist',
+      'node_modules',
+      'public/draco',
+      'public/basis',
+      'public-release',
+      'vendor/basis/*.js',
+      'design_handoff_glb_viewer',
+      'src-tauri',
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   solid.configs['flat/recommended'],
@@ -70,6 +81,12 @@ export default tseslint.config(
       globals: {
         URL: 'readonly',
         console: 'readonly',
+        fetch: 'readonly',
+        AbortSignal: 'readonly',
+        WebSocket: 'readonly',
+        setTimeout: 'readonly',
+        clearTimeout: 'readonly',
+        structuredClone: 'readonly',
         module: 'readonly',
         process: 'readonly',
         require: 'readonly',

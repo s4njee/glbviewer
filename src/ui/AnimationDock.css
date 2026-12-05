@@ -37,12 +37,9 @@
   max-width: 150px;
   border-radius: var(--radius-3);
   border: 1px solid var(--control-border);
-  background: var(--input);
-  color: var(--text-secondary);
   font-family: var(--font-ui);
   font-size: 10px;
-  padding: 0 4px;
-  outline: none;
+  text-overflow: ellipsis;
 }
 
 .anim-scrub {

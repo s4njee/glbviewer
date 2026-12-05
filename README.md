@@ -1,113 +1,115 @@
-# glbviewer
+<p align="center">
+  <img src="src-tauri/icons/128x128.png" width="72" height="72" alt="">
+</p>
 
-A browser-based 3D model viewer built for **showing a model to a client on someone else's screen, fast, without leaving the browser**.
+<h1 align="center">GLB Viewer</h1>
 
-The lighting and environment controls _are_ the feature. This is a presentation tool, not a scene editor — you load a model, dial in a look, and share the result.
+<p align="center">
+  A desktop glTF inspector and look-development tool for three.js projects.
+</p>
 
-![The viewer with the procedural demo scene loaded](docs/screenshots/01-hero.png)
+<p align="center">
+  <a href="https://github.com/s4njee/glbviewer/actions/workflows/ci.yml"><img src="https://github.com/s4njee/glbviewer/actions/workflows/ci.yml/badge.svg?branch=main" alt="GitHub Actions CI"></a>
+  <a href="https://v2.tauri.app/"><img src="https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&amp;logoColor=white" alt="Tauri 2"></a>
+  <a href="https://www.solidjs.com/"><img src="https://img.shields.io/badge/SolidJS-frontend-436FA7?logo=solid&amp;logoColor=white" alt="SolidJS frontend"></a>
+  <a href="https://threejs.org/"><img src="https://img.shields.io/badge/three.js-WebGL2-20252B?logo=threedotjs&amp;logoColor=white" alt="three.js with WebGL2"></a>
+</p>
 
----
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#screenshots">Screenshots</a> ·
+  <a href="#keyboard-shortcuts">Shortcuts</a> ·
+  <a href="#development">Development</a>
+</p>
+
+[![The GLB Viewer desktop app showing the Asteria drone under studio lighting between the scene graph and lighting controls](docs/screenshots/desktop-look.png)](docs/screenshots/desktop-look.png)
+
+Open a model, check how it renders, and bring the look back into your three.js project. GLB Viewer is for inspecting and presenting assets. It doesn’t edit the source model.
 
 ## Features
 
-**Loading** — `.glb` · `.gltf` · `.fbx` · `.obj` · `.stl` · `.usdz`, from a file picker or dropped anywhere on the app. Draco decoding is vendored and self-hosted; every non-glTF parser is code-split and fetched only when a file of that type is opened. A procedural demo scene loads on boot so there is always something on screen.
+| Workflow               | What you can do                                                                                                                                                                          |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Open and iterate**   | Import GLB or glTF with sidecar files. On desktop, reload manually or watch the model and its sidecars, keeping the last good preview if an export is incomplete.                        |
+| **Inspect an asset**   | Pick a mesh, search the scene tree, frame or isolate a node, and copy its three.js path. See authored transforms, geometry attributes, material slots, and texture color spaces.         |
+| **Check asset health** | Run the Khronos glTF Validator locally. Compare static asset counts, estimated texture memory, and preview draw calls. Save a report without filenames or filesystem paths.              |
+| **Develop a look**     | Compare A/B looks, adjust studio lights or load an HDR/EXR environment, and preview authored cameras and lights. Save orbit views as bookmarks and generate a three.js setup module.     |
+| **Animate and share**  | Scrub clips, break them into keyframes, and export exact-size PNGs or GIF/WebP loops with optional look and view metadata. Save a portable review session with relative file references. |
 
-**Look** — the core of the tool:
+GLB and glTF are the primary formats. Draco, Meshopt, and KTX2/Basis decode locally. FBX, OBJ, STL, and USDZ are supported as secondary imports and don’t use the glTF sidecar workflow.
 
-- Six environments (Studio `RoomEnvironment` plus four procedurally painted equirects, and None) with intensity and rotation
-- Three background modes: the environment itself, a flat colour, or a studio cyc backdrop
-- A three-light rig (key / fill / rim) plus ambient, each placed by azimuth + elevation, each with its own colour and on/off toggle
-- Six rig presets — Three-point, Product, Technical, Daylight, Night rim, Dramatic
-- Shadows at three quality tiers with softness and bias, a shadow catcher, and an independent contact shadow
-- Seven tone-mapping curves with exposure
+## Screenshots
 
-**Inspection** — a flattened scene-graph tree with per-node select, isolate, and visibility; a live statistics panel (triangles, vertices, draw calls, meshes, materials, textures, file size, fps) and a bounding-box readout.
+Captured from the running Tauri app on Linux. Click an image to view the full 2880×1920 capture. The Asteria survey drone is an [original procedural showcase asset](scripts/readme-scene.mjs).
 
-**Camera** — perspective (focal length in mm) or orthographic, six canned views, frame-to-fit, and a turntable.
+### Scene inspection
 
-**Sharing** — A/B look slots to flip between two treatments, named looks persisted to `localStorage`, PNG export at up to 3× pixel ratio, and animated GIF / WebP export.
+[![The Asteria model with its ceramic shell selected, filtered scene tree on the left, and node details and asset health on the right](docs/screenshots/desktop-inspection.png)](docs/screenshots/desktop-inspection.png)
 
----
+Click a mesh or find it by name, then inspect the imported geometry and materials alongside the preview.
 
-## Material override
+### Animation review
 
-Six modes — Original (with metalness and roughness offsets), Clay, **Wireframe**, Matcap, Normals, and Unlit — applied across the whole model without touching its authored materials.
+[![The Asteria flight-check animation paused above a filmstrip of sampled poses, with animated export options on the right](docs/screenshots/desktop-animation.png)](docs/screenshots/desktop-animation.png)
 
-![Wireframe material override applied to the demo scene](docs/screenshots/02-wireframe.png)
+Break down a clip into selectable poses, step through the filmstrip, or configure a shareable loop.
 
----
+## Quick start
 
-## Keyframe breakdown
+Use Node.js 22, as in CI, and a WebGL2-capable GPU or browser. For desktop builds, also install Rust and the [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/) for your platform. The desktop package has been tested on Linux with WebKitGTK 4.1.
 
-Break an animated clip into _N_ evenly spaced poses and get a clickable filmstrip. Click a thumbnail to park the model on that pose, step through with `←` / `→`, or export the set as PNGs.
+### Desktop
 
-![An animated GLB broken down into eight keyframes](docs/screenshots/03-keyframes.png)
-
----
-
-## Animated export
-
-Record a loop and encode it in the browser — the active animation clip when the model has one, a 360° turntable otherwise.
-
-Both encoders are written from scratch with no dependencies, because the platform provides neither:
-
-- **GIF** — median-cut palette, Floyd–Steinberg dithering, and LZW, streaming so a long export never holds raw frames in memory
-- **WebP** — the browser's own still-WebP encoder per frame, re-containered into an animated RIFF/ANMF file
-
-![The animated export panel configured for a 30-frame GIF](docs/screenshots/04-animated-export.png)
-
----
-
-## Getting started
-
-Requires Node 18+ and a browser with WebGL2. The layout targets desktop — roughly 1100 px wide and up.
-
-```bash
-npm install
+```sh
+npm ci
+npm run desktop:dev
 ```
 
-```bash
+To build and run a self-contained Linux executable with a generated demo and local decoders:
+
+```sh
+npm run desktop:release -- --no-bundle -- --locked
+./src-tauri/target/release/glb-viewer
+```
+
+Build a Debian package with `npm run desktop:release -- --bundles deb -- --locked`. To register the local executable and its icon in your Linux app menu, run `npm run desktop:install-launcher`.
+
+On desktop, **Open model** and single-file exports use native file dialogs. If a glTF uses separate buffers or textures, choose the project folder when prompted. The viewer doesn’t fetch external asset URLs. **Watch** is opt-in and only checks the open model and its authorized sidecars.
+
+### Browser
+
+```sh
+npm ci
 npm run dev
 ```
 
-```bash
-npm run check
-```
-
-`check` is the full gate: TypeScript, ESLint, Prettier, an architectural boundary check, and the test suite (289 tests).
-
----
+Open the local URL printed by Vite. Use **Open folder** for glTF projects with nested sidecars. To refresh a model in the browser, reselect or drop the project files.
 
 ## Keyboard shortcuts
 
-| Key     | Action                          |
-| ------- | ------------------------------- |
-| `space` | play / pause the animation      |
-| `←` `→` | step through the keyframe strip |
-| `x`     | swap the A/B look slot          |
-| `g`     | toggle the ground grid          |
-| `f`     | frame the model                 |
-| `s`     | export a PNG                    |
+| Key       | Action                           |
+| --------- | -------------------------------- |
+| `Space`   | Play or pause the active clip    |
+| `←` / `→` | Step through generated keyframes |
+| `X`       | Swap A/B looks                   |
+| `G`       | Toggle the ground grid           |
+| `F`       | Frame the model                  |
+| `S`       | Export a quick PNG               |
 
----
+Drag to orbit, right-drag to pan, and scroll to zoom. For exact dimensions, a specific clip time, or a rendered Studio cyc backdrop, use **Review PNG** instead of the quick export.
 
-## Architecture
+## Development
 
-Three rules hold the codebase together:
-
-**The viewer core is framework-free.** Everything under `src/viewer/` is plain TypeScript and three.js with no Solid imports, so it is testable without a GPU — tests inject a fake renderer and a fake model parser.
-
-**Every scene mutation flows through one of six appliers.** `applyEnv`, `applyLights`, `applyShadow`, `applyRender`, `applyMat`, and `applyCam` are the only places that assign to a three.js object outside construction. Each is idempotent. A build step greps `src/ui/` and `src/state/` for three.js property assignment and fails if any appear.
-
-**State is one flat object with a single setter.** A write routes to exactly one applier through a key→applier table, so a control declares what it drives purely by the key it sets.
-
-```
-src/
-  viewer/     three.js core — appliers, loaders, animation, keyframes, gizmo
-  export/     GIF and animated-WebP encoders
-  state/      flat store, defaults, look serialisation
-  ui/         Solid components — panels, inspector sections, controls
-  presets/    lighting rig presets
+```sh
+npm run check           # TypeScript, lint, format, architecture checks, and tests
+npm run build:release   # Build the frontend with release-safe assets
+npm run browser:smoke   # Run against an already built frontend in Chromium
 ```
 
-Built with [Solid](https://www.solidjs.com/), [three.js](https://threejs.org/), Vite, and Vitest.
+The SolidJS interface and framework-free TypeScript viewer core are shared across desktop and browser builds. Tauri handles native dialogs and filesystem access. The viewer core owns WebGL, loading, and rendering with three.js.
+
+- [Backlog](backlog.md) for planned work
+- [Linux release checks](docs/p0-progress.md) and [P1 verification](docs/p1-progress.md) for test coverage and platform limits
+- [Signed updates](docs/signed-updates.md) for building and testing AppImage updates
+- [Bundled component notices](docs/notices-inventory.md) for third-party assets and dependencies
+- [Screenshot capture guide](docs/screenshots/README.md) for refreshing the live gallery

@@ -24,14 +24,26 @@ interface ViewportProps {
 export function Viewport(props: ViewportProps) {
   let hostRef: HTMLDivElement | undefined
   const [viewer, setViewer] = createSignal<Viewer>()
+  const [unavailable, setUnavailable] = createSignal(false)
 
-  onMount(() => {
+  const bootViewer = () => {
     const v = new Viewer(hostRef!, props.options ?? {})
-    v.boot()
-    v.loadDemoScene()
+    try {
+      v.boot()
+    } catch (error) {
+      v.dispose()
+      console.error(error)
+      setUnavailable(true)
+      props.store.say('WebGL2 could not start — check graphics acceleration and retry', 'error')
+      return
+    }
+    setUnavailable(false)
     setViewer(v)
     props.onViewerReady?.(v)
-  })
+    void v.loadDemoScene()
+  }
+
+  onMount(bootViewer)
 
   onCleanup(() => {
     viewer()?.dispose()
@@ -56,7 +68,14 @@ export function Viewport(props: ViewportProps) {
   return (
     <div class="viewport">
       <div ref={hostRef} class="viewport-host" />
-      <EmptyState store={props.store} />
+      <Show when={unavailable()} fallback={<EmptyState store={props.store} />}>
+        <div class="graphics-unavailable" role="alert">
+          <span>WebGL2 could not start. Check graphics acceleration and try again.</span>
+          <button type="button" class="view-btn" onClick={bootViewer}>
+            Retry graphics
+          </button>
+        </div>
+      </Show>
       <DropOverlay store={props.store} />
       <SlotBadge store={props.store} />
       <Show when={viewer() && props.store.state.hasClips}>

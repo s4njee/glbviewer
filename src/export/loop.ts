@@ -1,6 +1,8 @@
 import type { Viewer } from '../viewer/Viewer'
+import { dataUrlToBytes } from './bytes'
 import { buildPalette, GifWriter, sampleFrame } from './gif'
 import { canEncodeWebp, muxAnimatedWebp } from './webp'
+import { reviewSize, type ReviewPresentation } from './presentation'
 
 export type LoopFormat = 'gif' | 'webp'
 
@@ -18,13 +20,14 @@ export interface LoopExportOptions {
   fps: number
   /** Output width in pixels; height follows the viewport's aspect ratio. */
   width: number
+  height?: number
+  presentation?: ReviewPresentation
   /**
    * Colour composited under every frame. GIF has no real alpha channel, so a
    * background is required there; WebP keeps alpha when this is null.
    */
   background: string | null
-  /** Base name for the download, typically the model's file name. */
-  fileName: string
+  signal?: AbortSignal
   /** WebP quality, 0..1. Ignored for GIF. */
   quality?: number
   onProgress?: (phase: LoopPhase, done: number, total: number) => void
@@ -37,7 +40,7 @@ export interface LoopExportResult {
   frames: number
   width: number
   height: number
-  bytes: number
+  bytes: Uint8Array
   /** Whether the recorded loop was the clip rather than a turntable orbit. */
   clip: boolean
 }
@@ -45,32 +48,12 @@ export interface LoopExportResult {
 /** Lets the browser paint between frames so the status line actually updates. */
 const yieldToUi = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
 
-function download(bytes: Uint8Array, fileName: string, mime: string): void {
-  const blob = new Blob([bytes as unknown as BlobPart], { type: mime })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = fileName
-  a.click()
-  // Revoking immediately can race the download in some browsers; one turn is
-  // enough for the click to have been handed off.
-  setTimeout(() => URL.revokeObjectURL(url), 10_000)
-}
-
-function baseName(fileName: string): string {
-  return (fileName || 'view').replace(/\.(glb|gltf|fbx|obj|stl|usdz).*$/i, '')
-}
-
-function dataUrlToBytes(dataUrl: string): Uint8Array {
-  const comma = dataUrl.indexOf(',')
-  const binary = atob(dataUrl.slice(comma + 1))
-  const out = new Uint8Array(binary.length)
-  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i)
-  return out
-}
+/** Carry fractional delay across frames, so the encoded loop matches its length. */
+export const frameDelay = (i: number, fps: number, unit: number) =>
+  unit * (Math.round(((i + 1) * 1000) / fps / unit) - Math.round((i * 1000) / fps / unit))
 
 /**
- * Records one loop of the model and downloads it as an animated GIF or WebP.
+ * Records one loop of the model and returns an encoded animated GIF or WebP.
  *
  * GIF runs the capture twice: once to sample colours for a shared palette, and
  * once to quantise and compress. That costs a second render pass but keeps
@@ -84,10 +67,21 @@ export async function exportLoop(
 ): Promise<LoopExportResult> {
   const frames = Math.round(options.frames)
   const width = Math.round(options.width)
-  const height = Math.max(2, Math.round(width / viewer.viewportAspect))
-  const delayMs = 1000 / Math.max(1, options.fps)
+  const height = options.height ?? Math.max(2, Math.round(width / viewer.viewportAspect))
+  reviewSize(width, height, 1920)
+  if (frames < MIN_LOOP_FRAMES || frames > MAX_LOOP_FRAMES || !Number.isFinite(frames))
+    throw new Error('Choose between 4 and 120 loop frames')
+  const fps = Math.min(60, Math.max(5, options.fps))
+  const delayMs = 1000 / fps
   const clip = viewer.loopIsClip
-  const capture = { frames, width, height, background: options.background }
+  const capture = {
+    frames,
+    width,
+    height,
+    background: options.background,
+    signal: options.signal,
+    presentation: options.presentation,
+  }
 
   if (options.format === 'webp') {
     if (!canEncodeWebp()) {
@@ -99,9 +93,13 @@ export async function exportLoop(
       options.onProgress?.('encode', i + 1, frames)
       await yieldToUi()
     })
-    const bytes = muxAnimatedWebp(stills, { width, height, delayMs })
-    download(bytes, `${baseName(options.fileName)}-loop.webp`, 'image/webp')
-    return { format: 'webp', frames: stills.length, width, height, bytes: bytes.length, clip }
+    const bytes = muxAnimatedWebp(stills, {
+      width,
+      height,
+      delayMs,
+      frameDelaysMs: stills.map((_, i) => frameDelay(i, fps, 1)),
+    })
+    return { format: 'webp', frames: stills.length, width, height, bytes, clip }
   }
 
   // Pass 1 — sample colours across the whole loop for one shared palette.
@@ -124,12 +122,11 @@ export async function exportLoop(
   const writer = new GifWriter({ width, height, delayMs }, buildPalette(merged))
   await viewer.captureLoop(capture, async (canvas, i) => {
     const ctx = canvas.getContext('2d')!
-    writer.addFrame(ctx.getImageData(0, 0, width, height).data)
+    writer.addFrame(ctx.getImageData(0, 0, width, height).data, frameDelay(i, fps, 10))
     options.onProgress?.('encode', i + 1, frames)
     await yieldToUi()
   })
 
-  const bytes = writer.finish()
-  download(bytes, `${baseName(options.fileName)}-loop.gif`, 'image/gif')
-  return { format: 'gif', frames: writer.frameCount, width, height, bytes: bytes.length, clip }
+  if (!writer.frameCount) throw new Error('could not capture frames')
+  return { format: 'gif', frames: writer.frameCount, width, height, bytes: writer.finish(), clip }
 }

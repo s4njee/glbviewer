@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=GLB Viewer
+Comment=Desktop viewer and inspector for 3D assets
+Exec=glb-viewer
+Icon=glb-viewer
+Terminal=false
+Categories=Graphics;3DGraphics;
+StartupWMClass=com.s4njee.glbviewer

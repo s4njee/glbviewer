@@ -1,6 +1,6 @@
 import type { Camera, Object3D, Scene } from 'three'
 
-export type StatusKind = 'dim' | 'ok' | 'error'
+export type StatusKind = 'dim' | 'ok' | 'warning' | 'error'
 
 /** Minimal snapshot the viewer reports to the UI; the flat store supersedes this in Epic 2. */
 export interface ViewerState {
@@ -11,6 +11,9 @@ export interface ViewerState {
 
 export interface SceneNode {
   id: number
+  parentId: number | null
+  siblingIndex: number
+  hasChildren: boolean
   name: string
   depth: number
   kind: 'mesh' | 'group'

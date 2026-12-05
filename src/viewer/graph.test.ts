@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import {
   flattenSceneGraph,
+  nodePath,
+  visibleTree,
   isolateTo,
   toggleNodeVisible,
   showAllIn,
-  TREE_CAP,
   MAX_DEPTH,
 } from './graph'
 
@@ -26,10 +27,10 @@ function makeModel(): THREE.Group {
 }
 
 describe('flattenSceneGraph', () => {
-  it('skips the root, includes meshes and nodes with children, excludes empty leaves', () => {
+  it('skips the containing scene and keeps authored leaves as well as meshes', () => {
     const tree = flattenSceneGraph(makeModel())
     const names = tree.map((n) => n.name)
-    expect(names).toEqual(['groupA', 'aMesh', 'bMesh'])
+    expect(names).toEqual(['groupA', 'aMesh', 'bMesh', 'empty'])
   })
 
   it('records depth capped at 6', () => {
@@ -55,14 +56,28 @@ describe('flattenSceneGraph', () => {
     expect(tree.map((n) => n.name)).toEqual(['mesh', 'group', 'mesh'])
   })
 
-  it('caps the list at ~400 rows and carries object references', () => {
+  it('carries object references and searches beyond the first visible page', () => {
     const root = new THREE.Group()
     for (let i = 0; i < 600; i += 1) {
-      root.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1)))
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1))
+      mesh.name = `mesh ${i}`
+      root.add(mesh)
     }
     const tree = flattenSceneGraph(root)
-    expect(tree.length).toBe(TREE_CAP)
+    expect(tree.length).toBe(600)
     expect(tree[0]!.object).toBeDefined()
+    expect(visibleTree(tree, 'MESH 599', new Set()).map((n) => n.id)).toEqual([599])
+  })
+
+  it('preserves ancestry in searches and copies an unambiguous three.js path', () => {
+    const tree = flattenSceneGraph(makeModel())
+    expect(nodePath(tree, 1)).toBe('scene.children[0].children[0]')
+    expect(visibleTree(tree, '', new Set([0])).map((n) => n.name)).toEqual([
+      'groupA',
+      'bMesh',
+      'empty',
+    ])
+    expect(visibleTree(tree, 'amesh', new Set([0])).map((n) => n.name)).toEqual(['groupA', 'aMesh'])
   })
 
   it('flattens a 5,000-node fixture quickly', () => {

@@ -113,6 +113,7 @@ export interface WebpOptions {
   height: number
   /** Per-frame duration in milliseconds. */
   delayMs: number
+  frameDelaysMs?: readonly number[]
   /** 0 loops forever. */
   loops?: number
 }
@@ -126,14 +127,14 @@ export function muxAnimatedWebp(stills: Uint8Array[], options: WebpOptions): Uin
   if (stills.length === 0) throw new Error('no frames to mux')
   const { width, height, delayMs } = options
 
-  const anmfChunks = stills.map((still) => {
+  const anmfChunks = stills.map((still, index) => {
     const payload = concat([
       Uint8Array.from([
         ...u24(0), // frame x/2
         ...u24(0), // frame y/2
         ...u24(width - 1),
         ...u24(height - 1),
-        ...u24(Math.max(0, Math.round(delayMs))),
+        ...u24(Math.max(0, Math.round(options.frameDelaysMs?.[index] ?? delayMs))),
         // Bit 1 = blending method, bit 0 = disposal. Every frame here is a
         // complete full-canvas image, so it must *overwrite* the previous one
         // (blend off). Left blending on, a model exported with alpha would

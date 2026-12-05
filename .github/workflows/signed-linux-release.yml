@@ -1,0 +1,46 @@
+name: Signed Linux update candidate
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  signed-appimage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    environment: signed-linux-release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: Install AppImage and WebKitGTK build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libfuse2t64 patchelf
+      - run: npm ci
+      - run: npm run check
+      - name: Build and sign the AppImage
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+          GLB_UPDATE_ENDPOINT: ${{ vars.GLB_UPDATE_ENDPOINT }}
+          GLB_UPDATE_ARTIFACT_BASE: ${{ vars.GLB_UPDATE_ARTIFACT_BASE }}
+          GLB_UPDATE_PUBLIC_KEY: ${{ vars.GLB_UPDATE_PUBLIC_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npm run desktop:release:signed
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-linux-update-candidate
+          path: |
+            src-tauri/target/release/bundle/appimage/*.AppImage
+            src-tauri/target/release/bundle/appimage/*.AppImage.sig
+            src-tauri/target/release/bundle/appimage/latest.json
+          if-no-files-found: error

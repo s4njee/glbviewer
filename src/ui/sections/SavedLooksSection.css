@@ -99,3 +99,27 @@
   font-size: 9.5px;
   color: var(--muted);
 }
+
+.look-transfer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.look-transfer button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.look-snippet {
+  width: 100%;
+  resize: vertical;
+  background: var(--input);
+  color: var(--text-secondary);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-3);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  user-select: text;
+  -webkit-user-select: text;
+}

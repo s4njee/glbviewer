@@ -3,8 +3,10 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { createGlbStore } from './store'
 import { LOOK_KEYS } from './look'
+import { LEGACY_LOOKS, SAVED_LOOKS } from './savedLooks'
 import { CameraPair } from '../viewer/cameras'
 import { FakeRenderer } from '../test/FakeRenderer'
+import { FakeModelParser } from '../test/FakeModelParser'
 import { buildLightRig } from '../viewer/lights'
 import { buildGround } from '../viewer/ground'
 import { Viewer } from '../viewer/Viewer'
@@ -209,12 +211,15 @@ describe('A/B slots (Story 9.3)', () => {
 })
 
 describe('saved looks persistence (Story 9.5)', () => {
-  it('saves under glbview.looks and generates a name from the count', () => {
+  beforeEach(() => localStorage.clear())
+
+  it('saves a versioned document and generates a name from the count', () => {
     const store = createGlbStore()
     store.saveLook('')
     expect(store.state.presets[0]!.name).toBe('look 1')
-    const stored = JSON.parse(localStorage.getItem('glbview.looks')!)
-    expect(stored).toHaveLength(1)
+    const stored = JSON.parse(localStorage.getItem(SAVED_LOOKS)!)
+    expect(stored.version).toBe(1)
+    expect(stored.looks).toHaveLength(1)
   })
 
   it('saving without storage degrades to a status message, in-memory stays', () => {
@@ -233,7 +238,7 @@ describe('saved looks persistence (Story 9.5)', () => {
 
   it('loadLooksFromStorage tolerates malformed JSON', () => {
     const store = createGlbStore()
-    localStorage.setItem('glbview.looks', '{not json')
+    localStorage.setItem(LEGACY_LOOKS, '{not json')
     store.loadLooksFromStorage()
     expect(store.state.status).toContain('could not load')
     expect(store.state.presets).toHaveLength(0)
@@ -248,23 +253,63 @@ describe('saved looks persistence (Story 9.5)', () => {
     expect(store.state.keyInt).toBe(store.state.presets[0]!.data.keyInt)
     store.deleteLook(0)
     expect(store.state.presets).toHaveLength(1)
-    const stored = JSON.parse(localStorage.getItem('glbview.looks')!)
-    expect(stored).toHaveLength(1)
+    const stored = JSON.parse(localStorage.getItem(SAVED_LOOKS)!)
+    expect(stored.looks).toHaveLength(1)
+  })
+
+  it('migrates valid legacy looks once and leaves the original for rollback', () => {
+    const legacy = JSON.stringify([
+      { name: 'warm', data: { exposure: 1.75 } },
+      { name: 'broken', data: { exposure: 'bad' } },
+    ])
+    localStorage.setItem(LEGACY_LOOKS, legacy)
+    const first = createGlbStore()
+    first.loadLooksFromStorage()
+    expect(first.state.presets.map(({ name }) => name)).toEqual(['warm'])
+    expect(first.state.status).toContain('1 saved look could not be read')
+    first.loadLook(0)
+    expect(first.state.exposure).toBe(1.75)
+    first.deleteLook(0)
+    const next = createGlbStore()
+    next.loadLooksFromStorage()
+    expect(next.state.presets).toHaveLength(0)
+    expect(localStorage.getItem(LEGACY_LOOKS)).toBe(legacy)
+  })
+
+  it('preserves a newer saved-look document instead of overwriting it', () => {
+    const unsupported = '{"version":2,"looks":[]}'
+    localStorage.setItem(SAVED_LOOKS, unsupported)
+    const store = createGlbStore()
+    store.loadLooksFromStorage()
+    expect(store.state.status).toContain('could not load')
+    store.saveLook('temporary')
+    expect(store.state.presets).toHaveLength(1)
+    expect(localStorage.getItem(SAVED_LOOKS)).toBe(unsupported)
   })
 })
 
 describe('appliers follow the installed model, not the one present at attach time', () => {
-  it('applies a material override to a model loaded after attachViewer', () => {
+  it('applies a material override to a model loaded after attachViewer', async () => {
     const host = document.createElement('div')
     Object.defineProperty(host, 'clientWidth', { value: 800 })
     Object.defineProperty(host, 'clientHeight', { value: 600 })
     document.body.appendChild(host)
 
-    const viewer = new Viewer(host, { rendererFactory: () => new FakeRenderer() })
+    const parser = new FakeModelParser()
+    parser.resolveWith = { scene: new THREE.Group(), animations: [] }
+    const viewer = new Viewer(host, {
+      rendererFactory: () => new FakeRenderer(),
+      modelParserFactory: () => parser,
+    })
     viewer.boot()
-    // The Viewport installs the demo scene *before* the App attaches the store,
-    // so a context that snapshots `model` freezes onto the demo root forever.
-    viewer.loadDemoScene()
+    // The Viewport installs the demo fixture *before* the App attaches the
+    // store, so a context that snapshots `model` freezes onto the demo root
+    // forever.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(4) })),
+    )
+    await viewer.loadDemoScene()
 
     const store = createGlbStore()
     store.attachViewer(viewer.context)

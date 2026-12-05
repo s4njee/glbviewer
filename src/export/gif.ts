@@ -378,8 +378,8 @@ export class GifWriter {
     w.byte(0)
   }
 
-  addFrame(rgba: Uint8ClampedArray): void {
-    const { width, height, delayMs } = this.options
+  addFrame(rgba: Uint8ClampedArray, delayMs = this.options.delayMs): void {
+    const { width, height } = this.options
     const w = this.sink
     w.byte(0x21) // graphic control extension
     w.byte(0xf9)

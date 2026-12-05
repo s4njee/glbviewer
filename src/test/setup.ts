@@ -2,6 +2,15 @@ import '@testing-library/jest-dom'
 import { cleanup } from '@solidjs/testing-library'
 import { afterEach } from 'vitest'
 
+// Vitest 3 keeps Node's own localStorage global on newer Node versions,
+// where it can be unavailable. Use the isolated storage of the test document.
+const { jsdom } = globalThis as typeof globalThis & { jsdom: { window: Window } }
+Object.defineProperty(globalThis, 'localStorage', {
+  configurable: true,
+  writable: true,
+  value: jsdom.window.localStorage,
+})
+
 afterEach(() => {
   cleanup()
 })

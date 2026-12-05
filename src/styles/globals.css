@@ -93,7 +93,8 @@ body {
   cursor: pointer;
 }
 
-.header-btn:disabled {
+.header-btn:disabled,
+.header-btn[aria-disabled='true'] {
   opacity: 0.5;
   cursor: default;
 }

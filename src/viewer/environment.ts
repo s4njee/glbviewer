@@ -192,9 +192,17 @@ export class EnvironmentResolver {
     return texture
   }
 
+  generateProjectTarget(source: THREE.DataTexture): THREE.WebGLRenderTarget {
+    return this.pmrem.fromEquirectangular(source)
+  }
+
   private studio(): THREE.Texture | null {
-    const rt = this.pmrem.fromScene(new RoomEnvironment(), 0.04)
-    return rt.texture
+    const room = new RoomEnvironment()
+    try {
+      return this.pmrem.fromScene(room, 0.04).texture
+    } finally {
+      room.dispose()
+    }
   }
 
   private procedural(env: EnvName): THREE.Texture | null {

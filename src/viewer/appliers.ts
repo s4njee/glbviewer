@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { STUDIO_CYC_CSS } from '../export/presentation'
 import { LIGHT_RANGES, placeLight } from './lights'
 import type { State } from '../state/types'
 import type { ViewerSceneContext } from './context'
@@ -27,7 +28,7 @@ function clamp(v: number, [min, max]: readonly [number, number]): number {
 /** Owns environment, intensity, rotation, blur, and the background mode. */
 export function applyEnv(state: State, ctx: ViewerSceneContext): void {
   const { scene, host } = ctx
-  scene.environment = ctx.environment(state.env)
+  scene.environment = ctx.projectEnvironment?.() ?? ctx.environment(state.env)
   scene.environmentIntensity = state.envInt
   // Mutated, never replaced: three.js caches a *reference* to this Euler on
   // each material when its program is built (`materialProperties.envMapRotation`),
@@ -50,8 +51,7 @@ export function applyEnv(state: State, ctx: ViewerSceneContext): void {
   } else {
     scene.background = null
     // Studio cyc: CSS radial gradient behind the transparent canvas.
-    host.style.background =
-      'radial-gradient(120% 100% at 50% 8%, #2a2f38 0%, #171a1f 46%, #0c0e11 100%)'
+    host.style.background = STUDIO_CYC_CSS
   }
 }
 

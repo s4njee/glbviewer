@@ -1,9 +1,10 @@
 import * as THREE from 'three'
 
 /**
- * Procedural demo scene loaded on boot so an empty viewport never reads as a
- * broken tool. Four objects chosen to read lighting: a metal torus knot, a
- * glossy dielectric sphere, a matte cube, and a shadow-receiving plinth.
+ * Procedural fallback scene, installed only when the packaged `wingzero.glb`
+ * demo fixture cannot be fetched, so an empty viewport never reads as a broken
+ * tool. Four objects chosen to read lighting: a metal torus knot, a glossy
+ * dielectric sphere, a matte cube, and a shadow-receiving plinth.
  */
 export function buildDemoScene(): THREE.Group {
   const root = new THREE.Group()

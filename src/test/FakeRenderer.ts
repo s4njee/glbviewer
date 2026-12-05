@@ -39,6 +39,8 @@ export class FakeRenderer implements ViewerRenderer {
   setSize(width: number, height: number): void {
     this.width = width
     this.height = height
+    this.domElement.width = Math.floor(width * this.pixelRatio)
+    this.domElement.height = Math.floor(height * this.pixelRatio)
   }
 
   setAnimationLoop(callback: ((time: number) => void) | null): void {

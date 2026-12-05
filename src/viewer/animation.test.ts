@@ -66,6 +66,15 @@ describe('AnimationController', () => {
     expect(c.isPlaying()).toBe(true)
   })
 
+  it('preserves the chosen speed when a different animated model is installed', () => {
+    const c = new AnimationController()
+    c.install(makeRoot(), [makeClip('walk', 2)])
+    c.setSpeed(0.5)
+    c.install(makeRoot(), [makeClip('run', 3)])
+    c.update(1)
+    expect(c.currentTime()).toBeCloseTo(0.5)
+  })
+
   it('scrub sets action.time = value/1000 * duration and updates the mixer (Story 8.4)', () => {
     const c = new AnimationController()
     c.install(makeRoot(), [makeClip('walk', 2)])

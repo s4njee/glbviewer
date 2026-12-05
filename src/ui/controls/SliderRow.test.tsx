@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { render, screen, fireEvent } from '@solidjs/testing-library'
+import { createSignal } from 'solid-js'
 import { SliderRow } from './SliderRow'
 import { fmtDegrees, fmtMultiplier, fmtPlain, fmtSigned } from './formatters'
 
@@ -62,5 +63,48 @@ describe('SliderRow', () => {
     const input = screen.getByRole('slider') as HTMLInputElement
     fireEvent.input(input, { target: { value: '5.5' } })
     expect(value).toBe(5.5)
+  })
+
+  it('commits exact input by keyboard and keeps the slider synchronized', () => {
+    const [value, setValue] = createSignal(-0.0008)
+    render(() => (
+      <SliderRow
+        label="Bias"
+        scope="Key light"
+        value={value()}
+        min={-0.005}
+        max={0}
+        step={0.0001}
+        format={fmtSigned}
+        onChange={setValue}
+      />
+    ))
+    const input = screen.getByRole('spinbutton', { name: 'Key light bias exact value' })
+    fireEvent.input(input, { target: { value: '-0.0012' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(value()).toBe(-0.0012)
+    expect(screen.getByRole('slider', { name: 'Key light bias' })).toHaveValue('-0.0012')
+    fireEvent.input(input, { target: { value: '-0.002' } })
+    fireEvent.keyDown(input, { key: 'Escape' })
+    fireEvent.blur(input)
+    expect(value()).toBe(-0.0012)
+    expect(input).toHaveValue(-0.0012)
+  })
+
+  it('normalizes off-step and out-of-bounds edits on blur and resets empty input', () => {
+    const [value, setValue] = createSignal(1.1)
+    render(() => (
+      <SliderRow label="Exposure" value={value()} min={0} max={4} step={0.05} onChange={setValue} />
+    ))
+    const input = screen.getByRole('spinbutton', { name: 'Exposure exact value' })
+    fireEvent.input(input, { target: { value: '1.43' } })
+    fireEvent.blur(input)
+    expect(value()).toBe(1.45)
+    fireEvent.input(input, { target: { value: '5' } })
+    fireEvent.blur(input)
+    expect(value()).toBe(4)
+    fireEvent.input(input, { target: { value: '' } })
+    fireEvent.blur(input)
+    expect(input).toHaveValue(4)
   })
 })

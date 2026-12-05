@@ -6,7 +6,6 @@ import type { ModelParser, ModelParseResult } from '../viewer/loader'
  * decision D12).
  */
 export class FakeModelParser implements ModelParser {
-  onParse: ((buffer: ArrayBuffer) => void) | null = null
   disposed = false
   resolveWith: ModelParseResult | null = null
   rejectWith: unknown = null
@@ -16,13 +15,15 @@ export class FakeModelParser implements ModelParser {
     onLoad: (result: ModelParseResult) => void,
     onError: (error: unknown) => void,
   ): void {
-    this.onParse = (b) => {
+    // Each call captures its own callbacks — like a real parser — so a load
+    // that a later one superseded still settles its own promise.
+    const settle = (b: ArrayBuffer): void => {
       if (this.resolveWith) onLoad(this.resolveWith)
       else if (this.rejectWith !== null) onError(this.rejectWith)
       void b
     }
     // Simulate async: run on the next microtask.
-    Promise.resolve().then(() => this.onParse?.(buffer))
+    Promise.resolve().then(() => settle(buffer))
   }
 
   dispose(): void {

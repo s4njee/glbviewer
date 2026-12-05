@@ -1,8 +1,8 @@
 import type { SceneNode } from '../viewer/types'
+import type { StatusKind } from '../viewer/types'
 import type { Keyframe } from '../viewer/keyframes'
 import type { LoopFormat } from '../export/loop'
 
-export type StatusKind = 'dim' | 'ok' | 'error'
 export type SlotId = 'A' | 'B'
 export type EnvName = 'studio' | 'softbox' | 'sunset' | 'overcast' | 'night' | 'none'
 export type BgMode = 'env' | 'color' | 'grad'

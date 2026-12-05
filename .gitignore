@@ -1,9 +1,16 @@
 node_modules
 dist
 public/draco
+public/basis
+public/wingzero.glb
+grok-image-fbea6b96-9013-4062-8328-b20ac40857b9.jpg
+public-release/
 .DS_Store
 *.local
 .env
 .env.*
 .vscode
 .idea
+
+src-tauri/target/
+src-tauri/gen/

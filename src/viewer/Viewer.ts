@@ -1,6 +1,12 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { CameraPair, VIEW_DIRECTIONS, type ViewName } from './cameras'
+import {
+  CameraPair,
+  VIEW_DIRECTIONS,
+  type CameraBookmark,
+  type CameraView,
+  type ViewName,
+} from './cameras'
 import { AxisGizmo } from './gizmo'
 import { HudWriter } from './hud'
 import { createRenderer } from './renderer'
@@ -9,19 +15,33 @@ import { collectStats, fmtCount } from './stats'
 import { buildLightRig, type LightRig } from './lights'
 import { buildGround, fitGround, type GroundKit } from './ground'
 import { EnvironmentResolver } from './environment'
-import type { ModelParser } from './loader'
-import { formatFor, MODEL_FORMATS, SUPPORTED_LIST, type ModelFormat } from './formats'
-import { flattenSceneGraph, isolateTo, showAllIn, toggleNodeVisible } from './graph'
+import type { ModelParser, ModelParseResult } from './loader'
+import type { ModelDiagnostic, ModelSource } from './modelSource'
+import { checkImportSize } from './modelSource'
+import { ModelImportError } from './modelSource'
+import { releaseModelResources } from './modelResources'
+import { formatFor, SUPPORTED_LIST, type ModelFormat } from './formats'
+import { flattenSceneGraph, isolateTo, nodePath, showAllIn, toggleNodeVisible } from './graph'
+import { authoredNode, inspectNode, measureNodeBounds, type NodeInspection } from './inspection'
+import { assetBudget } from './budget'
+import { paintStudioCyc, reviewSize, type ReviewPresentation } from '../export/presentation'
+import {
+  decodeProjectEnvironment,
+  isProjectEnvironmentUrl,
+  MAX_ENVIRONMENT_BYTES,
+} from './projectEnvironment'
 import { buildMatcapTexture } from './textures'
 import { AnimationController } from './animation'
 import {
-  keyframeFileName,
+  clampKeyframeCount,
   sampleTimes,
   thumbnailFrom,
   THUMBNAIL_WIDTH,
   type Keyframe,
 } from './keyframes'
 import type { ViewerSceneContext } from './context'
+import { createThreeSetup } from './threeSetup'
+import type { State } from '../state/types'
 import type { SceneNode, StatusKind, ViewerRenderer, ViewerState } from './types'
 
 export interface ViewerOptions {
@@ -36,6 +56,10 @@ export interface ViewerOptions {
    */
   modelParserFactory?: () => ModelParser
   onStatus?: (message: string, kind: StatusKind) => void
+  onLoading?: (loading: boolean) => void
+  onImportDiagnostics?: (diagnostics: readonly ModelDiagnostic[]) => void
+  /** Rerun the current look after WebGL allocates a fresh context. */
+  onContextRestored?: () => void
   onStats?: (stats: ReturnType<typeof collectStats>) => void
   onFileName?: (fileName: string) => void
   onLoadError?: (message: string) => void
@@ -43,10 +67,17 @@ export interface ViewerOptions {
   onInstalled?: (fileName: string) => void
   /** Fired with the flattened scene graph after each install. */
   onTree?: (tree: SceneNode[]) => void
+  onViewerCameraChange?: (authoredId: number | null) => void
   /** Fired when selection or isolation changes: (selectedId, isolatedId). */
   onGraphChange?: (selectedId: number | null, isolatedId: number | null) => void
   /** Fired with animation info after install (clip names, hasClips, duration). */
-  onAnimation?: (info: { clips: string[]; hasClips: boolean; duration: number }) => void
+  onAnimation?: (info: {
+    clips: string[]
+    hasClips: boolean
+    duration: number
+    playing: boolean
+    clip?: number
+  }) => void
 }
 
 // Module-level scratch instances so the render loop allocates nothing.
@@ -59,9 +90,24 @@ export interface LoopCaptureOptions {
   height: number
   /** CSS colour composited under each frame, or null to keep the alpha. */
   background: string | null
+  signal?: AbortSignal
+  presentation?: ReviewPresentation
 }
 
-const DEMO_FILE_NAME = 'demo-scene.glb (procedural)'
+export interface StillCaptureOptions extends ReviewPresentation {
+  width: number
+  height: number
+  sample?: { clip: number; time: number }
+}
+
+export type ModelPlacement = 'preview' | 'original'
+
+/** The packaged demo fixture, fetched from the served root on boot. */
+const DEMO_URL = import.meta.env.MODE === 'release' ? 'release-demo.glb' : 'wingzero.glb'
+/** Name the fixture is installed under, so status/scene-graph/stats say the real file. */
+const DEMO_FILE_NAME = DEMO_URL
+/** Fallback scene name, used only when the fixture cannot be fetched. */
+const PROCEDURAL_DEMO_FILE_NAME = 'demo-scene.glb (procedural)'
 
 /**
  * Framework-free viewer core (plan decisions D2, D6, D7). Owns the single
@@ -81,21 +127,55 @@ export class Viewer {
   private booted = false
   private disposed = false
   private model: THREE.Object3D | null = null
+  private source: ModelSource | null = null
+  private ownedModelRoots: readonly THREE.Object3D[] = []
+  private fileName = ''
+  private placement: ModelPlacement = 'preview'
+  private readonly modelStage = new THREE.Group()
+  private readonly lightStage = new THREE.Group()
+  private readonly studioRig = new THREE.Group()
+  private readonly modelLights = new Map<THREE.Light, number>()
+  private authoredLightEnabled = false
+  private studioLightEnabled = true
+  private authoredCameraId: number | null = null
+  private readonly authoredPerspective = new THREE.PerspectiveCamera()
+  private readonly authoredOrtho = new THREE.OrthographicCamera()
+  private readonly bookmarks: CameraBookmark[] = []
+  private readonly authoredCenter = new THREE.Vector3()
+  private authoredFloor = 0
+  private readonly authoredShadows = new WeakMap<THREE.Mesh, readonly [boolean, boolean]>()
   private _r = 1
   private lights!: LightRig
   private ground!: GroundKit
   private envResolver: EnvironmentResolver | null = null
+  private projectEnv: {
+    name: string
+    url: string
+    source: THREE.DataTexture
+    target: THREE.WebGLRenderTarget
+  } | null = null
+  private useProjectEnv = false
+  private projectEnvLoad = 0
   private matcapTexture: THREE.Texture | null = null
   private readonly parsers = new Map<string, ModelParser>()
   private loadSeq = 0
+  private activeLoad: AbortController | null = null
   private tree: SceneNode[] = []
+  private readonly objectIds = new Map<THREE.Object3D, number>()
+  private readonly authoredNodes = new Map<number, ReturnType<typeof authoredNode>>()
+  private pickDown: { id: number; x: number; y: number } | null = null
   private selectedId: number | null = null
   private isolatedId: number | null = null
   private readonly animation = new AnimationController()
   private scrubSuppressed = false
   private lastScrubValue = '0'
   private lastStats: ReturnType<typeof collectStats> | null = null
+  private lastDrawCalls: number | null = null
   private lastSize = new THREE.Vector3()
+  private activeCapture: symbol | null = null
+  private captureAspect: number | null = null
+  private interruptedCapture: symbol | null = null
+  private contextLost = false
 
   constructor(host: HTMLElement, options: ViewerOptions = {}) {
     this.host = host
@@ -113,7 +193,7 @@ export class Viewer {
 
   getState(): ViewerState {
     return {
-      fileName: this.model ? this.model.name || '' : '',
+      fileName: this.fileName,
       r: this._r,
       empty: this.model === null,
     }
@@ -133,30 +213,46 @@ export class Viewer {
       radius: () => this._r,
       matcap: () => this.matcapTexture,
       environment: (env) => this.envResolver?.resolve(env) ?? null,
+      projectEnvironment: () =>
+        this.useProjectEnv ? (this.projectEnv?.target.texture ?? null) : null,
     }
   }
 
   boot(): void {
     if (this.booted) throw new Error('Viewer.boot called twice')
+    this.renderer = this.options.rendererFactory ? this.options.rendererFactory() : createRenderer()
     this.booted = true
     this.disposed = false
-
-    this.renderer = this.options.rendererFactory ? this.options.rendererFactory() : createRenderer()
+    this.contextLost = false
     this.host.appendChild(this.renderer.domElement)
+    this.renderer.domElement.addEventListener('webglcontextlost', this.onContextLost)
+    this.renderer.domElement.addEventListener('webglcontextrestored', this.onContextRestored)
+    this.renderer.domElement.addEventListener('pointerdown', this.onPickDown)
+    this.renderer.domElement.addEventListener('pointermove', this.onPickMove)
+    this.renderer.domElement.addEventListener('pointerup', this.onPickUp)
+    this.renderer.domElement.addEventListener('pointercancel', this.cancelPick)
 
     this.cameras.attachControls((this.controls = this.createControls()))
     this.cameras.perspective.position.set(0, 0, 4)
 
     this.lights = buildLightRig()
-    this.scene.add(this.lights.key, this.lights.fill, this.lights.rim, this.lights.ambient)
-    this.scene.add(this.lights.helpers)
-    this.ground = buildGround()
-    this.scene.add(
-      this.ground.grid,
-      this.ground.catcher,
-      this.ground.contact,
-      this.ground.boxHelper,
+    this.lightStage.clear()
+    this.studioRig.clear()
+    this.studioRig.add(
+      this.lights.key,
+      this.lights.key.target,
+      this.lights.fill,
+      this.lights.fill.target,
+      this.lights.rim,
+      this.lights.rim.target,
+      this.lights.ambient,
+      this.lights.helpers,
     )
+    this.studioRig.visible = this.studioLightEnabled
+    this.lightStage.add(this.studioRig)
+    this.ground = buildGround()
+    this.lightStage.add(this.ground.grid, this.ground.catcher, this.ground.contact)
+    this.scene.add(this.modelStage, this.lightStage, this.ground.boxHelper)
 
     this.matcapTexture = buildMatcapTexture()
 
@@ -172,7 +268,7 @@ export class Viewer {
       const diag = Math.sqrt(size.x * size.x + size.y * size.y + size.z * size.z)
       const fmt = (n: number | null): string => (n == null ? '–' : fmtCount(n))
       return {
-        drawCalls: this.renderer.info.render.calls,
+        drawCalls: this.lastDrawCalls ?? 0,
         tris: fmt(s?.triangles ?? null),
         verts: fmt(s?.vertices ?? null),
         meshes: s ? String(s.meshes) : '–',
@@ -205,25 +301,68 @@ export class Viewer {
     return controls
   }
 
-  /** Loads the procedural demo scene through the same install path as a model. */
-  loadDemoScene(): void {
-    this.installModel(buildDemoScene(), DEMO_FILE_NAME)
+  /**
+   * Loads the packaged demo fixture (`wingzero.glb`) through the same install
+   * path as a user model, so the scene graph, stats, and animation dock all
+   * reflect a real file. If the fixture cannot be fetched the procedural scene
+   * is installed instead, so a missing asset never leaves an empty viewport.
+   */
+  async loadDemoScene(): Promise<void> {
+    // The demo counts as a load: any explicit user load that lands first
+    // supersedes it, so a slow fixture fetch never clobbers a dropped model.
+    if (!this.booted) return
+    const { seq, signal } = this.beginLoad()
+    try {
+      const response = await fetch(DEMO_URL, { signal })
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+      const buffer = await response.arrayBuffer()
+      await this.parseAndInstall(buffer, DEMO_FILE_NAME, buffer.byteLength, seq)
+    } catch (err) {
+      if (!this.isCurrentLoad(seq)) return
+      console.warn('demo fixture unavailable — falling back to the procedural scene', err)
+      this.installModel(buildDemoScene(), PROCEDURAL_DEMO_FILE_NAME)
+    } finally {
+      this.finishLoad(seq)
+    }
   }
 
-  /** Loads a `File` from the picker or a drop. */
-  loadFile(file: File): void {
+  /** Loads a file from a browser or desktop picker or a drop. */
+  async loadFile(
+    file: ModelSource,
+    options: { reload?: boolean; interactive?: boolean } = {},
+  ): Promise<boolean> {
+    if (!this.booted) return false
     const name = file.name || 'model'
     if (!formatFor(name)) {
       const message = `unsupported format — expected ${SUPPORTED_LIST}`
       this.options.onStatus?.(`could not open ${name} — ${message}`, 'error')
       this.options.onLoadError?.(message)
-      return
+      return false
     }
-    this.options.onStatus?.(`loading ${name}…`, 'dim')
-    file
-      .arrayBuffer()
-      .then((buffer) => this.loadArrayBuffer(buffer, name, file.size))
-      .catch((err) => this.handleLoadError(err, name))
+    // Claim the load before reading the file, not when the bytes arrive.
+    const { seq } = this.beginLoad()
+    this.options.onStatus?.(`${options.reload ? 'reloading' : 'loading'} ${name}…`, 'dim')
+    try {
+      if (file.size !== undefined) checkImportSize(file.size)
+      const buffer = await file.arrayBuffer()
+      return await this.parseAndInstall(buffer, name, buffer.byteLength, seq, file, options)
+    } catch (err) {
+      if (this.isCurrentLoad(seq)) this.handleLoadError(err, name)
+      return false
+    } finally {
+      this.finishLoad(seq)
+    }
+  }
+
+  get currentSource(): ModelSource | null {
+    return this.source
+  }
+
+  reload(interactive = true): Promise<boolean> {
+    const current = this.source
+    return current?.revision
+      ? this.loadFile(current, { reload: true, interactive })
+      : Promise.resolve(false)
   }
 
   /**
@@ -232,37 +371,102 @@ export class Viewer {
    * discarded when a newer one lands — including one that lost the race only
    * because its parser chunk was still downloading.
    */
-  loadArrayBuffer(buffer: ArrayBuffer, fileName: string, fileSize: number | null = null): void {
-    const seq = ++this.loadSeq
-    const format = formatFor(fileName) ?? MODEL_FORMATS[0]!
-    const parser = this.resolveParser(format)
-    if (parser instanceof Promise) {
-      parser
-        .then((resolved) => {
-          if (seq !== this.loadSeq) return
-          this.runParse(resolved, buffer, fileName, fileSize, seq)
-        })
-        .catch((err) => this.handleLoadError(err, fileName))
-      return
+  async loadArrayBuffer(
+    buffer: ArrayBuffer,
+    fileName: string,
+    fileSize: number | null = null,
+  ): Promise<void> {
+    if (!this.booted) return
+    const { seq } = this.beginLoad()
+    try {
+      await this.parseAndInstall(buffer, fileName, fileSize, seq)
+    } catch (err) {
+      if (this.isCurrentLoad(seq)) this.handleLoadError(err, fileName)
+    } finally {
+      this.finishLoad(seq)
     }
-    this.runParse(parser, buffer, fileName, fileSize, seq)
   }
 
-  private runParse(
-    parser: ModelParser,
+  cancelLoad(): void {
+    if (!this.activeLoad) return
+    this.loadSeq++
+    this.activeLoad.abort()
+    this.activeLoad = null
+    this.options.onLoading?.(false)
+    this.options.onStatus?.('model load cancelled', 'dim')
+  }
+
+  private beginLoad(): { seq: number; signal: AbortSignal } {
+    const seq = ++this.loadSeq
+    this.activeLoad?.abort()
+    this.activeLoad = new AbortController()
+    this.options.onLoading?.(true)
+    this.options.onImportDiagnostics?.([])
+    return { seq, signal: this.activeLoad.signal }
+  }
+
+  private finishLoad(seq: number): void {
+    if (!this.isCurrentLoad(seq)) return
+    this.activeLoad = null
+    this.options.onLoading?.(false)
+  }
+
+  private isCurrentLoad(seq: number): boolean {
+    return this.booted && seq === this.loadSeq
+  }
+
+  private async parseAndInstall(
     buffer: ArrayBuffer,
     fileName: string,
     fileSize: number | null,
     seq: number,
-  ): void {
-    parser.parse(
-      buffer,
-      (result) => {
-        if (seq !== this.loadSeq) return // a newer load superseded this one
-        this.installModel(result.scene, fileName, fileSize, result.animations)
-      },
-      (err) => this.handleLoadError(err, fileName),
-    )
+    source?: ModelSource,
+    options: { reload?: boolean; interactive?: boolean } = {},
+  ): Promise<boolean> {
+    if (!this.isCurrentLoad(seq)) return false
+    checkImportSize(buffer.byteLength)
+    const format = formatFor(fileName)
+    if (!format) throw new Error(`unsupported format — expected ${SUPPORTED_LIST}`)
+    const created = this.resolveParser(format)
+    const parser = created instanceof Promise ? await created : created
+    if (!this.isCurrentLoad(seq) || !this.activeLoad) return false
+    const { signal } = this.activeLoad
+    const result = await new Promise<ModelParseResult>((resolve, reject) => {
+      parser.parse(buffer, resolve, reject, {
+        signal,
+        source,
+        interactive: options.interactive,
+        byteLength: buffer.byteLength,
+        onProgress: (message) => {
+          if (this.isCurrentLoad(seq)) this.options.onStatus?.(message, 'dim')
+        },
+      })
+    })
+    if (this.isCurrentLoad(seq)) {
+      const preserveView = options.reload === true && this.source === source
+      const broken =
+        preserveView && result.diagnostics?.find(({ code }) => code !== 'unsupported-extension')
+      if (broken) {
+        if (result.scene !== this.model)
+          releaseModelResources(result.ownedScenes ?? [result.scene], this.borrowedTextures())
+        this.options.onImportDiagnostics?.(result.diagnostics ?? [])
+        this.options.onStatus?.(`kept previous ${fileName} — ${broken.message}`, 'warning')
+        return false
+      }
+      this.installModel(
+        result.scene,
+        fileName,
+        fileSize,
+        result.animations,
+        result.diagnostics,
+        result.ownedScenes,
+        { source, preserveView },
+      )
+      return true
+    } else if (result.scene !== this.model) {
+      releaseModelResources(result.ownedScenes ?? [result.scene], this.borrowedTextures())
+    }
+    return false
   }
 
   /**
@@ -277,12 +481,19 @@ export class Viewer {
       this.parsers.set(format.key, injected)
       return injected
     }
-    const created = format.createParser()
+    const created = format.createParser(
+      this.renderer instanceof THREE.WebGLRenderer ? this.renderer : undefined,
+    )
     if (!(created instanceof Promise)) {
       this.parsers.set(format.key, created)
       return created
     }
+    const renderer = this.renderer
     return created.then((parser) => {
+      if (!this.booted || this.renderer !== renderer) {
+        parser.dispose()
+        return parser
+      }
       // A concurrent load of the same format may have won the race; keep one.
       const existing = this.parsers.get(format.key)
       if (existing) {
@@ -295,6 +506,11 @@ export class Viewer {
   }
 
   private handleLoadError(err: unknown, fileName: string): void {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      this.options.onStatus?.('model load cancelled', 'dim')
+      return
+    }
+    if (err instanceof ModelImportError) this.options.onImportDiagnostics?.(err.diagnostics)
     console.error(err)
     const message = extractErrorMessage(err)
     this.options.onStatus?.(`could not parse ${fileName} — ${message}`, 'error')
@@ -311,36 +527,62 @@ export class Viewer {
     fileName: string,
     fileSize: number | null = null,
     animations: THREE.AnimationClip[] = [],
+    diagnostics: readonly ModelDiagnostic[] = [],
+    ownedScenes: readonly THREE.Object3D[] = [root],
+    options: { source?: ModelSource; preserveView?: boolean } = {},
   ): void {
-    this.disposeModel()
+    const previous =
+      options.preserveView && this.model
+        ? {
+            position: this.cameras.active.position.clone(),
+            target: this.controls.target.clone(),
+            zoom: this.cameras.active.zoom,
+            orthoHalf: this.cameras.orthographic.top / this.cameras.orthographic.zoom,
+            clip: this.animation.clipIndex,
+            name: this.animation.clipNames[this.animation.clipIndex],
+            time: this.animation.currentTime(),
+            playing: this.animation.isPlaying(),
+            authored:
+              this.authoredCameraId === null ? null : nodePath(this.tree, this.authoredCameraId),
+          }
+        : undefined
+    if (this.model !== root) this.disposeModel()
+    if (!previous) this.bookmarks.length = 0
 
     root.traverse((obj) => {
       const mesh = obj as THREE.Mesh
       if (mesh.isMesh) {
-        mesh.castShadow = true
-        mesh.receiveShadow = true
+        if (!this.authoredShadows.has(mesh)) {
+          this.authoredShadows.set(mesh, [mesh.castShadow, mesh.receiveShadow])
+        }
       }
+      if ((obj as THREE.Light).isLight) this.modelLights.set(obj as THREE.Light, obj.layers.mask)
     })
 
-    // Recentre: subtract bbox centre, then lift by size.y/2 so the model sits
-    // on the floor at y = 0.
+    // Capture authored bounds before placing the model in the preview wrapper.
+    root.removeFromParent()
     const box = new THREE.Box3().setFromObject(root)
+    root.updateMatrixWorld(true)
+    this.tree = flattenSceneGraph(root)
+    this.objectIds.clear()
+    this.authoredNodes.clear()
+    for (const node of this.tree) {
+      this.objectIds.set(node.object, node.id)
+      this.authoredNodes.set(node.id, authoredNode(node.object))
+    }
     const size = box.getSize(scratchVec)
-    const centre = box.getCenter(new THREE.Vector3())
-    root.position.x -= centre.x
-    root.position.z -= centre.z
-    root.position.y -= centre.y - size.y / 2
-    root.updateMatrixWorld()
-
-    const sphere = new THREE.Box3().setFromObject(root).getBoundingSphere(new THREE.Sphere())
+    box.getCenter(this.authoredCenter)
+    this.authoredFloor = box.isEmpty() ? 0 : box.min.y
+    const sphere = box.getBoundingSphere(new THREE.Sphere())
     this._r = Math.max(sphere.radius, 0.001)
-    root.name = fileName
 
-    this.scene.add(root)
+    this.modelStage.add(root)
     this.model = root
-    this.controls.target.set(0, size.y / 2, 0)
-    this.controls.update()
-    this.cameras.refit(this._r)
+    this.source = options.source ?? null
+    this.ownedModelRoots = ownedScenes
+    this.fileName = fileName
+    this.applyPlacement()
+    this.setAssetLights(this.authoredLightEnabled)
     fitGround(this.ground, this._r, size)
 
     const stats = collectStats(root, fileSize)
@@ -349,23 +591,308 @@ export class Viewer {
     this.options.onStats?.(stats)
     this.options.onFileName?.(fileName)
     this.options.onInstalled?.(fileName)
-    this.options.onStatus?.(`loaded ${fileName}`, 'ok')
-    this.tree = flattenSceneGraph(root)
+    this.options.onImportDiagnostics?.(diagnostics)
+    if (diagnostics.length) {
+      this.options.onStatus?.(
+        `loaded ${fileName} with warnings — ${diagnostics[0]?.message}`,
+        'warning',
+      )
+    } else {
+      this.options.onStatus?.(`loaded ${fileName}`, 'ok')
+    }
     this.selectedId = null
     this.isolatedId = null
+    this.options.onGraphChange?.(null, null)
     this.options.onTree?.(this.tree)
-    const animInfo = this.animation.install(root, animations)
-    this.options.onAnimation?.(animInfo)
+    const autoplay = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    const animInfo = this.animation.install(root, animations, autoplay)
+    let clip = 0
+    if (previous?.name !== undefined) {
+      const index =
+        animInfo.clips[previous.clip] === previous.name
+          ? previous.clip
+          : animInfo.clips.indexOf(previous.name)
+      if (index >= 0) {
+        clip = index
+        this.animation.selectClip(clip)
+        const duration = this.animation.duration()
+        this.animation.seek(
+          Math.min(previous.time, duration > 0 ? Math.max(0, duration - 0.000001) : 0),
+        )
+        this.animation.setPlaying(previous.playing)
+      }
+    }
+    this.options.onAnimation?.({
+      ...animInfo,
+      duration: this.animation.duration(),
+      clip,
+      playing: animInfo.hasClips && this.animation.isPlaying(),
+    })
+    if (previous) {
+      const camera = this.cameras.active
+      camera.position.copy(previous.position)
+      camera.zoom = previous.zoom
+      this.controls.target.copy(previous.target)
+      this.controls.update()
+      this.cameras.refit(this._r)
+      if (camera instanceof THREE.OrthographicCamera) {
+        camera.zoom = camera.top / previous.orthoHalf
+        camera.updateProjectionMatrix()
+      }
+      if (previous.authored) {
+        const match = this.authoredCameras.find(({ path }) => path === previous.authored)
+        if (match) this.previewAuthoredCamera(match.id)
+      }
+    } else {
+      this.frame()
+    }
+  }
+
+  get modelPlacement(): ModelPlacement {
+    return this.placement
+  }
+
+  threeSetup(
+    look: Pick<State, 'env' | 'bg' | 'mat' | 'metal' | 'rough' | 'contact' | 'grid'>,
+  ): string | null {
+    if (!this.booted || !this.model || this.activeCapture) return null
+    return createThreeSetup(
+      this.context,
+      look,
+      this.modelStage.position.toArray(),
+      this.placement === 'preview',
+      this.useProjectEnv ? this.projectEnv?.url : undefined,
+      {
+        camera: this.authoredCameraId === null ? undefined : this.activeRenderCamera,
+        studio: this.studioLightEnabled,
+        asset: this.authoredLightEnabled,
+      },
+    )
+  }
+
+  async loadProjectEnvironment(source: ModelSource): Promise<boolean> {
+    if (!this.envResolver || this.contextLost)
+      throw new Error('Environment preview requires active WebGL graphics')
+    const seq = ++this.projectEnvLoad
+    if ((source.size ?? 0) > MAX_ENVIRONMENT_BYTES)
+      throw new Error('Environment file exceeds 96 MiB')
+    const texture = await decodeProjectEnvironment(
+      source.name,
+      await source.arrayBuffer(MAX_ENVIRONMENT_BYTES),
+    )
+    if (!this.envResolver || this.disposed || this.contextLost || seq !== this.projectEnvLoad) {
+      texture.dispose()
+      return false
+    }
+    try {
+      const target = this.envResolver.generateProjectTarget(texture)
+      const url = `./${encodeURIComponent(source.name)}`
+      this.projectEnv?.source.dispose()
+      this.projectEnv?.target.dispose()
+      this.projectEnv = {
+        name: source.name,
+        url: isProjectEnvironmentUrl(url) ? url : '',
+        source: texture,
+        target,
+      }
+      this.useProjectEnv = true
+      return true
+    } catch (error) {
+      texture.dispose()
+      throw error
+    }
+  }
+
+  get projectEnvironment() {
+    if (!this.projectEnv) return null
+    return { name: this.projectEnv.name, url: this.projectEnv.url, active: this.useProjectEnv }
+  }
+
+  setProjectEnvironmentUrl(url: string): boolean {
+    if (!this.projectEnv || !isProjectEnvironmentUrl(url)) return false
+    this.projectEnv.url = url
+    return true
+  }
+
+  useProjectEnvironment(enabled: boolean): void {
+    this.useProjectEnv = enabled && !!this.projectEnv
+  }
+
+  get lightSources() {
+    return {
+      authored: this.authoredLightEnabled,
+      studio: this.studioLightEnabled,
+      count: this.modelLights.size,
+    }
+  }
+
+  setAssetLights(enabled: boolean): void {
+    this.authoredLightEnabled = enabled
+    for (const [light, mask] of this.modelLights) light.layers.mask = enabled ? mask : 0
+  }
+
+  setStudioLights(enabled: boolean): void {
+    this.studioLightEnabled = enabled
+    this.studioRig.visible = enabled
+  }
+
+  get authoredCameras() {
+    return this.tree.flatMap((node) => {
+      const camera = node.object
+      return camera instanceof THREE.PerspectiveCamera || camera instanceof THREE.OrthographicCamera
+        ? [{ id: node.id, name: node.name, path: nodePath(this.tree, node.id) }]
+        : []
+    })
+  }
+
+  previewAuthoredCamera(id: number | null): void {
+    if (id !== null && !this.authoredCameras.some((camera) => camera.id === id)) return
+    if (this.authoredCameraId === id) return
+    this.authoredCameraId = id
+    this.controls.enabled = id === null
+    this.options.onViewerCameraChange?.(id)
+  }
+
+  get previewCameraId(): number | null {
+    return this.authoredCameraId
+  }
+
+  private get activeRenderCamera(): THREE.PerspectiveCamera | THREE.OrthographicCamera {
+    const authored =
+      this.authoredCameraId === null ? undefined : this.tree[this.authoredCameraId]?.object
+    const aspect = this.captureAspect ?? this.viewportAspect
+    let camera: THREE.PerspectiveCamera | THREE.OrthographicCamera
+    if (authored instanceof THREE.PerspectiveCamera) {
+      const perspective = this.authoredPerspective
+      perspective.aspect = aspect
+      perspective.fov = authored.fov
+      perspective.filmGauge = authored.filmGauge
+      perspective.filmOffset = authored.filmOffset
+      camera = perspective
+    } else if (authored instanceof THREE.OrthographicCamera) {
+      const ortho = this.authoredOrtho
+      const half = ((authored.top - authored.bottom) * aspect) / 2
+      ortho.left = -half
+      ortho.right = half
+      ortho.top = authored.top
+      ortho.bottom = authored.bottom
+      camera = ortho
+    } else return this.cameras.active
+    camera.near = authored.near
+    camera.far = authored.far
+    camera.zoom = authored.zoom
+    camera.layers.mask = authored.layers.mask
+    authored.getWorldPosition(camera.position)
+    authored.getWorldQuaternion(camera.quaternion)
+    camera.scale.set(1, 1, 1)
+    camera.updateProjectionMatrix()
+    camera.updateMatrixWorld(true)
+    return camera
+  }
+
+  get cameraBookmarks(): readonly CameraBookmark[] {
+    return this.bookmarks.map((entry) => structuredClone(entry))
+  }
+
+  get orbitView(): CameraView {
+    return this.cameras.snapshot()
+  }
+
+  get reviewView() {
+    const camera = this.activeRenderCamera
+    return {
+      orbit: this.orbitView,
+      activeCamera: {
+        path: this.authoredCameraId === null ? null : nodePath(this.tree, this.authoredCameraId),
+        eye: camera.position.toArray(),
+        quaternion: camera.quaternion.toArray(),
+        near: camera.near,
+        far: camera.far,
+        lens:
+          camera instanceof THREE.PerspectiveCamera
+            ? { fov: camera.fov, zoom: camera.zoom }
+            : { verticalSpan: (camera.top - camera.bottom) / camera.zoom },
+      },
+      placement: this.placement,
+      lights: this.lightSources,
+      environmentURL: this.useProjectEnv ? (this.projectEnv?.url ?? null) : null,
+    }
+  }
+
+  restoreOrbitView(view: CameraView): void {
+    this.previewAuthoredCamera(null)
+    this.cameras.restore(view, this._r)
+  }
+
+  saveCameraBookmark(name: string): boolean {
+    const label = name.trim().slice(0, 80)
+    if (!label || this.authoredCameraId !== null || !this.model) return false
+    const existing = this.bookmarks.findIndex((entry) => entry.name === label)
+    const bookmark = { name: label, view: this.orbitView }
+    if (existing >= 0) this.bookmarks[existing] = bookmark
+    else if (this.bookmarks.length < 20) this.bookmarks.push(bookmark)
+    else return false
+    return true
+  }
+
+  removeCameraBookmark(name: string): void {
+    const index = this.bookmarks.findIndex((entry) => entry.name === name)
+    if (index >= 0) this.bookmarks.splice(index, 1)
+  }
+
+  replaceCameraBookmarks(bookmarks: readonly CameraBookmark[]): void {
+    this.bookmarks.splice(
+      0,
+      this.bookmarks.length,
+      ...bookmarks.slice(0, 20).map((item) => structuredClone(item)),
+    )
+  }
+
+  setModelPlacement(placement: ModelPlacement): void {
+    if (this.placement === placement) return
+    this.placement = placement
+    if (!this.model) return
+    this.applyPlacement()
     this.frame()
+  }
+
+  private applyPlacement(): void {
+    const { x, y, z } = this.authoredCenter
+    const fit = this.placement === 'preview'
+    this.modelStage.position.set(fit ? -x : 0, fit ? -this.authoredFloor : 0, fit ? -z : 0)
+    this.lightStage.position.set(fit ? 0 : x, fit ? 0 : this.authoredFloor, fit ? 0 : z)
+    this.modelStage.updateMatrixWorld(true)
+    this.lightStage.updateMatrixWorld(true)
+    this.model?.traverse((object) => {
+      const mesh = object as THREE.Mesh
+      const flags = this.authoredShadows.get(mesh)
+      if (!flags) return
+      mesh.castShadow = fit || flags[0]
+      mesh.receiveShadow = fit || flags[1]
+    })
+    this.controls.target.set(fit ? 0 : x, fit ? y - this.authoredFloor : y, fit ? 0 : z)
+    this.controls.update()
+    this.cameras.refit(this._r)
   }
 
   /** Animation playback controls (Epic 8). */
   setPlaying(playing: boolean): void {
+    if (this.activeCapture) return
     this.animation.setPlaying(playing)
   }
 
   selectClip(index: number): void {
+    if (this.activeCapture) return
     this.animation.selectClip(index)
+  }
+
+  getAnimationState(): { clip: number; time: number; duration: number; playing: boolean } {
+    return {
+      clip: this.animation.clipIndex,
+      time: this.animation.currentTime(),
+      duration: this.animation.duration(),
+      playing: this.animation.hasClips && this.animation.isPlaying(),
+    }
   }
 
   setSpeed(speed: number): void {
@@ -373,11 +900,13 @@ export class Viewer {
   }
 
   scrub(progress: number): void {
+    if (this.activeCapture) return
     this.animation.scrub(progress)
   }
 
   /** Seeks the active clip to an absolute time (filmstrip thumbnail clicks). */
   seek(seconds: number): void {
+    if (this.activeCapture) return
     this.animation.seek(seconds)
   }
 
@@ -411,30 +940,140 @@ export class Viewer {
   }
 
   /**
-   * Exports a PNG at 2× pixel ratio (capped at 3×) and triggers the download
-   * (Story 9.7). Relies on `preserveDrawingBuffer: true` set at construction —
-   * that flag is why `toDataURL` works after a render. Returns the output
-   * resolution in pixels, or null if the renderer is unavailable.
+   * Captures a PNG at 2× pixel ratio (capped at 3×), with its actual size.
+   * The host decides whether to write it to a file or download it.
    */
-  exportPng(modelName: string, slot: string): { width: number; height: number } | null {
-    if (!this.renderer) return null
+  capturePng(): { width: number; height: number; url: string } | null {
+    if (!this.booted || this.activeCapture || this.contextLost) return null
     const host = this.host
     const w = host.clientWidth
     const h = host.clientHeight
+    if (!w || !h) return null
     const pr = this.renderer.getPixelRatio()
-    // preserveDrawingBuffer: true (set in createRenderer) is required here.
-    this.renderer.setPixelRatio(Math.min(3, pr * 2))
-    this.renderer.setSize(w, h, false)
-    this.renderer.render(this.scene, this.cameras.active)
-    const url = this.renderer.domElement.toDataURL('image/png')
-    this.renderer.setPixelRatio(pr)
-    this.renderer.setSize(w, h, false)
+    try {
+      this.renderer.setPixelRatio(Math.min(3, pr * 2))
+      this.renderer.setSize(w, h, false)
+      this.renderer.render(this.scene, this.activeRenderCamera)
+      const canvas = this.renderer.domElement
+      const url = canvas.toDataURL('image/png')
+      if (url === 'data:,') return null
+      return { width: canvas.width, height: canvas.height, url }
+    } catch {
+      return null
+    } finally {
+      this.renderer.setPixelRatio(pr)
+      this.renderer.setSize(w, h, false)
+    }
+  }
 
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `${(modelName || 'view').replace(/\.(glb|gltf).*$/i, '')}-${slot}.png`
-    a.click()
-    return { width: w * 2, height: h * 2 }
+  private renderReview(
+    camera: THREE.Camera,
+    width: number,
+    height: number,
+    presentation?: ReviewPresentation,
+  ): void {
+    if (!presentation) {
+      this.renderer.render(this.scene, camera)
+      return
+    }
+    const { background } = this.scene
+    const { grid, boxHelper } = this.ground
+    const overlays = [grid, boxHelper, this.lights.helpers]
+    const states = overlays.map((object) => object.visible)
+    try {
+      if (presentation.background === 'transparent') this.scene.background = null
+      if (!presentation.overlays) for (const object of overlays) object.visible = false
+      else if (boxHelper.visible && this.model)
+        boxHelper.box.setFromObject(this.selectedObject ?? this.model)
+      this.renderer.render(this.scene, camera)
+      if (presentation.overlays) this.gizmo.render(this.renderer, camera, width, height)
+    } finally {
+      this.scene.background = background
+      overlays.forEach((object, i) => {
+        object.visible = states[i]!
+      })
+    }
+  }
+
+  private composeReview(
+    ctx: CanvasRenderingContext2D,
+    width: number,
+    height: number,
+    background: string | null,
+    presentation?: ReviewPresentation,
+  ): void {
+    ctx.clearRect(0, 0, width, height)
+    if (
+      presentation?.background === 'rendered' &&
+      !this.scene.background &&
+      this.host.style.background.includes('radial-gradient')
+    ) {
+      paintStudioCyc(ctx, width, height)
+    } else if (background) {
+      ctx.fillStyle = background
+      ctx.fillRect(0, 0, width, height)
+    }
+    ctx.drawImage(this.renderer.domElement, 0, 0, width, height)
+  }
+
+  /** Exact still size and optional clip/time, without changing the interactive preview. */
+  captureStill(options: StillCaptureOptions): {
+    width: number
+    height: number
+    url: string
+    sample: { clip: string; time: number } | null
+  } {
+    if (!this.model || this.activeCapture || this.contextLost)
+      throw new Error('Viewport is not ready for capture')
+    const { width, height, sample } = options
+    reviewSize(width, height)
+    const pixelRatio = this.renderer.getPixelRatio()
+    const current = this.getAnimationState()
+    try {
+      if (sample) {
+        if (!Number.isFinite(sample.time) || this.animation.clipNames[sample.clip] === undefined)
+          throw new Error('Invalid clip or sample time')
+        this.animation.selectClip(sample.clip)
+        const duration = this.animation.duration()
+        this.animation.seek(Math.max(0, Math.min(sample.time, duration - 0.000001)))
+      }
+      const camera = this.activeRenderCamera.clone()
+      const aspect = width / height
+      if (camera instanceof THREE.PerspectiveCamera) camera.aspect = aspect
+      else {
+        const horizontal = ((camera.top - camera.bottom) * aspect) / 2
+        const center = (camera.left + camera.right) / 2
+        camera.left = center - horizontal
+        camera.right = center + horizontal
+      }
+      camera.updateProjectionMatrix()
+      this.renderer.setPixelRatio(1)
+      this.renderer.setSize(width, height, false)
+      this.renderReview(camera, width, height, options)
+      const output = document.createElement('canvas')
+      output.width = width
+      output.height = height
+      const ctx = output.getContext('2d')
+      if (!ctx) throw new Error('Could not create the PNG canvas')
+      this.composeReview(ctx, width, height, null, options)
+      const url = output.toDataURL('image/png')
+      if (!url.startsWith('data:image/png')) throw new Error('Could not read the PNG')
+      const clip = this.animation.clipNames[this.animation.clipIndex]
+      return {
+        width,
+        height,
+        url,
+        sample: clip === undefined ? null : { clip, time: this.animation.currentTime() },
+      }
+    } finally {
+      if (sample && this.animation.hasClips) {
+        this.animation.selectClip(current.clip)
+        this.animation.seek(current.time)
+        this.animation.setPlaying(current.playing)
+      }
+      this.renderer.setPixelRatio(pixelRatio)
+      this.applyResize()
+    }
   }
 
   /**
@@ -443,6 +1082,7 @@ export class Viewer {
    * the clip is left exactly where it was, so a running animation is unaffected.
    */
   extractKeyframes(count: number, thumbWidth = THUMBNAIL_WIDTH): Keyframe[] {
+    if (this.activeCapture || this.contextLost) return []
     return this.sweepKeyframes(count, (time, index) => ({
       index,
       time,
@@ -451,30 +1091,27 @@ export class Viewer {
   }
 
   /**
-   * Same breakdown at export resolution (2× pixel ratio, capped at 3×), with
-   * one PNG download per frame. Each capture is handed to the browser before
-   * the next render so only one full-size image is ever held in memory.
-   * Returns the number of frames written.
+   * Capture the same poses at export resolution, handing off each full-size
+   * PNG before rendering the next one.
    */
-  exportKeyframePngs(modelName: string, count: number): number {
-    if (!this.renderer || !this.animation.hasClips) return 0
-    const w = this.host.clientWidth
-    const h = this.host.clientHeight
-    const pr = this.renderer.getPixelRatio()
-    this.renderer.setPixelRatio(Math.min(3, pr * 2))
-    this.renderer.setSize(w, h, false)
-    const written = this.sweepKeyframes(count, (time, index) => {
-      const url = this.captureFrameAt(time, null)
-      if (!url) return false
-      const a = document.createElement('a')
-      a.href = url
-      a.download = keyframeFileName(modelName, index)
-      a.click()
-      return true
-    })
-    this.renderer.setPixelRatio(pr)
-    this.renderer.setSize(w, h, false)
-    return written.filter(Boolean).length
+  async captureKeyframePngs(
+    count: number,
+    onFrame: (url: string, index: number) => void | Promise<void>,
+    signal?: AbortSignal,
+  ): Promise<number> {
+    if (!this.booted || this.activeCapture || this.contextLost || !this.animation.hasClips) return 0
+    const ratio = Math.min(3, this.renderer.getPixelRatio() * 2)
+    const width = Math.floor(this.host.clientWidth * ratio)
+    const height = Math.floor(this.host.clientHeight * ratio)
+    if (!width || !height) return 0
+    return this.captureLoop(
+      { frames: clampKeyframeCount(count), width, height, background: null, signal },
+      (canvas, index) => {
+        const url = canvas.toDataURL('image/png')
+        if (url === 'data:,') throw new Error('could not read keyframe PNG')
+        return onFrame(url, index)
+      },
+    )
   }
 
   /**
@@ -493,35 +1130,42 @@ export class Viewer {
     options: LoopCaptureOptions,
     onFrame: (canvas: HTMLCanvasElement, index: number) => void | Promise<void>,
   ): Promise<number> {
-    if (!this.renderer) return 0
-    const { frames, width, height, background } = options
+    if (!this.booted) return 0
+    if (this.contextLost) throw new Error('WebGL context is unavailable')
+    if (this.activeCapture) throw new Error('another loop capture is running')
+    const { frames, width, height, background, signal, presentation } = options
+    signal?.throwIfAborted()
     const scratch = document.createElement('canvas')
     scratch.width = width
     scratch.height = height
     const ctx = scratch.getContext('2d')
     if (!ctx) return 0
 
+    const capture = Symbol()
+    this.activeCapture = capture
+    this.captureAspect = width / height
+    const model = this.model
     const useClip = this.animation.hasClips
-    const times = useClip ? sampleTimes(this.animation.duration(), frames) : []
-    const wasPlaying = this.animation.isPlaying()
+    // Loop exports can request more frames than the filmstrip's keyframe cap.
+    const timeStep = useClip ? this.animation.duration() / frames : 0
     const resumeAt = this.animation.currentTime()
-    if (useClip) this.animation.setPlaying(false)
 
-    // Render at the export size, then restore the on-screen sizing exactly.
-    const hostW = this.host.clientWidth
-    const hostH = this.host.clientHeight
+    // Keep live rendering (including the gizmo's viewport changes) off this
+    // shared canvas while the encoder yields between captured frames.
     const pixelRatio = this.renderer.getPixelRatio()
-    this.renderer.setPixelRatio(1)
-    this.renderer.setSize(width, height, false)
-    this.cameras.setSize(width, height, this._r)
-
     const camera = this.cameras.active
     const startPosition = camera.position.clone()
+    const controlsWereEnabled = this.controls.enabled
 
     try {
+      this.controls.enabled = false
+      this.renderer.setPixelRatio(1)
+      this.renderer.setSize(width, height, false)
+      this.cameras.setSize(width, height, this._r)
       for (let i = 0; i < frames; i++) {
+        signal?.throwIfAborted()
         if (useClip) {
-          this.animation.seek(times[i]!)
+          this.animation.seek(i * timeStep)
         } else {
           // Orbit the camera about the controls target, preserving its
           // distance and elevation — the same motion `autoRotate` produces.
@@ -532,27 +1176,32 @@ export class Viewer {
           camera.position.add(target)
           camera.lookAt(target)
         }
-        this.renderer.render(this.scene, camera)
-        ctx.clearRect(0, 0, width, height)
-        if (background) {
-          ctx.fillStyle = background
-          ctx.fillRect(0, 0, width, height)
-        }
-        ctx.drawImage(this.renderer.domElement, 0, 0, width, height)
+        this.renderReview(useClip ? this.activeRenderCamera : camera, width, height, presentation)
+        this.composeReview(ctx, width, height, background, presentation)
         await onFrame(scratch, i)
+        signal?.throwIfAborted()
+        if (this.interruptedCapture === capture)
+          throw new Error('WebGL context was lost during export')
+        if (this.activeCapture !== capture || this.model !== model) {
+          throw new Error('model changed while exporting')
+        }
       }
       return frames
     } finally {
-      camera.position.copy(startPosition)
-      camera.lookAt(this.controls.target)
-      if (useClip) {
-        this.animation.seek(resumeAt)
-        this.animation.setPlaying(wasPlaying)
+      // Disposal or a reboot may already have replaced this renderer.
+      if (this.activeCapture === capture) {
+        this.activeCapture = null
+        this.captureAspect = null
+        if (this.interruptedCapture === capture) this.interruptedCapture = null
+        if (this.model === model) {
+          this.controls.enabled = controlsWereEnabled
+          camera.position.copy(startPosition)
+          camera.lookAt(this.controls.target)
+          if (useClip) this.animation.seek(resumeAt)
+        }
+        this.renderer.setPixelRatio(pixelRatio)
+        if (!this.contextLost) this.applyResize()
       }
-      this.renderer.setPixelRatio(pixelRatio)
-      this.renderer.setSize(Math.max(hostW, 1), Math.max(hostH, 1), false)
-      this.cameras.setSize(Math.max(hostW, 1), Math.max(hostH, 1), this._r)
-      this.controls.update()
     }
   }
 
@@ -594,7 +1243,7 @@ export class Viewer {
    */
   private captureFrameAt(time: number, thumbWidth: number | null): string {
     this.animation.seek(time)
-    this.renderer.render(this.scene, this.cameras.active)
+    this.renderer.render(this.scene, this.activeRenderCamera)
     const canvas = this.renderer.domElement
     try {
       if (thumbWidth !== null) {
@@ -609,12 +1258,137 @@ export class Viewer {
 
   /** Positions a canned view, preserving distance-to-target. */
   setView(name: ViewName): void {
+    if (this.activeCapture) return
+    this.previewAuthoredCamera(null)
     this.cameras.setView(VIEW_DIRECTIONS[name])
   }
 
   /** Frames the model (or the current r) from the iso direction. */
   frame(): void {
+    if (this.activeCapture) return
+    this.previewAuthoredCamera(null)
+    if (this.model) {
+      const center = this.authoredCenter.clone().add(this.modelStage.position)
+      this.controls.target.copy(center)
+    }
+    this.cameras.active.zoom = 1
     this.cameras.frame(this._r)
+  }
+
+  frameSelection(): boolean {
+    const selected = this.selectedObject
+    if (!selected || this.activeCapture) return false
+    this.previewAuthoredCamera(null)
+    this.model?.updateWorldMatrix(true, true)
+    const box = measureNodeBounds(selected)
+    const sphere = box.getBoundingSphere(new THREE.Sphere())
+    if (box.isEmpty()) selected.getWorldPosition(sphere.center)
+    this.cameras.frameRegion(sphere.center, Math.max(sphere.radius, this._r * 0.005))
+    return true
+  }
+
+  readInspection(id: number): NodeInspection | null {
+    const node = this.tree[id]
+    const authored = this.authoredNodes.get(id)
+    this.model?.updateWorldMatrix(true, true)
+    return node && authored ? inspectNode(this.tree, node, authored) : null
+  }
+
+  readAssetBudget() {
+    if (!this.lastStats || !this.model) return null
+    const textureLimit =
+      this.renderer instanceof THREE.WebGLRenderer
+        ? this.renderer.capabilities.maxTextureSize
+        : undefined
+    return {
+      stats: this.lastStats,
+      ...assetBudget(this.tree, (id) => this.authoredNodes.get(id)?.materials ?? [], textureLimit),
+    }
+  }
+
+  get previewDrawCalls(): number | null {
+    return this.lastDrawCalls
+  }
+
+  private onPickDown = (event: PointerEvent): void => {
+    if (
+      !event.isPrimary ||
+      event.button !== 0 ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey
+    ) {
+      this.cancelPick()
+      return
+    }
+    this.pickDown = { id: event.pointerId, x: event.clientX, y: event.clientY }
+  }
+
+  private onPickMove = (event: PointerEvent): void => {
+    const down = this.pickDown
+    if (down?.id !== event.pointerId) return
+    if (Math.hypot(event.clientX - down.x, event.clientY - down.y) > 5) this.cancelPick()
+  }
+
+  private cancelPick = (): void => {
+    this.pickDown = null
+  }
+
+  private onPickUp = (event: PointerEvent): void => {
+    this.onPickMove(event)
+    const pick = this.pickDown
+    this.cancelPick()
+    if (pick?.id !== event.pointerId) return
+    const box = this.renderer.domElement.getBoundingClientRect()
+    if (!box.width || !box.height) return
+    const x = event.clientX - box.left
+    const y = event.clientY - box.top
+    if (
+      x < 0 ||
+      y < 0 ||
+      x > box.width ||
+      y > box.height ||
+      this.gizmo.contains(x, y, box.width, box.height)
+    )
+      return
+    this.pickMeshAt((x / box.width) * 2 - 1, 1 - (y / box.height) * 2)
+  }
+
+  /** Picks visible model meshes, never stage lights, ground, or overlays. */
+  pickMeshAt(x: number, y: number): number | null {
+    if (!this.model || this.contextLost || this.activeCapture) return null
+    const camera = this.activeRenderCamera
+    this.model.updateWorldMatrix(true, true)
+    camera.updateMatrixWorld(true)
+    const ray = new THREE.Raycaster()
+    ray.layers.mask = camera.layers.mask
+    ray.setFromCamera(new THREE.Vector2(x, y), camera)
+    const targets: THREE.Object3D[] = []
+    this.model.traverseVisible((object) => {
+      const mesh = object as THREE.SkinnedMesh
+      if (mesh.isSkinnedMesh) {
+        mesh.computeBoundingSphere()
+        // The raycast uses this box only if already calculated elsewhere.
+        if (mesh.boundingBox) mesh.computeBoundingBox()
+      }
+      if (mesh.isMesh) targets.push(mesh)
+    })
+    const hits = ray.intersectObjects(targets, false)
+    for (const hit of hits) {
+      const mesh = hit.object as THREE.Mesh
+      const material = Array.isArray(mesh.material)
+        ? mesh.material[hit.face?.materialIndex ?? 0]
+        : mesh.material
+      if (!material?.visible) continue
+      const depth = -hit.point.clone().applyMatrix4(camera.matrixWorldInverse).z
+      if (depth < camera.near || depth > camera.far) continue
+      const id = this.objectIds.get(hit.object)
+      if (id !== undefined) {
+        this.selectNode(id)
+        return id
+      }
+    }
+    return null
   }
 
   setGizmoEnabled(value: boolean): void {
@@ -628,7 +1402,7 @@ export class Viewer {
 
   /** Selects a tree node by id and draws its world bounds (Story 6.3). */
   selectNode(id: number): void {
-    const node = this.tree.find((n) => n.id === id)
+    const node = this.tree[id]
     if (!node) return
     this.selectedId = id
     this.options.onGraphChange?.(this.selectedId, this.isolatedId)
@@ -636,7 +1410,7 @@ export class Viewer {
 
   /** Isolates a subtree (Story 6.4); clicking the active isolate clears it. */
   isolate(id: number): void {
-    const node = this.tree.find((n) => n.id === id)
+    const node = this.tree[id]
     if (!this.model) return
     const cur = this.isolatedId === id ? null : id
     this.isolatedId = cur
@@ -646,7 +1420,7 @@ export class Viewer {
 
   /** Toggles visibility of a subtree (Story 6.5). */
   toggleNodeVisibility(id: number): void {
-    const node = this.tree.find((n) => n.id === id)
+    const node = this.tree[id]
     if (!node) return
     toggleNodeVisible(node.object)
     this.options.onGraphChange?.(this.selectedId, this.isolatedId)
@@ -662,7 +1436,7 @@ export class Viewer {
 
   /** The object a selected node points at, if any — drives the Box3Helper. */
   get selectedObject(): THREE.Object3D | null {
-    const node = this.tree.find((n) => n.id === this.selectedId)
+    const node = this.selectedId === null ? undefined : this.tree[this.selectedId]
     return node?.object ?? null
   }
 
@@ -677,7 +1451,7 @@ export class Viewer {
   }
 
   private frameLoop = (time: number): void => {
-    if (this.disposed || document.hidden) return
+    if (this.disposed || this.activeCapture || this.contextLost || document.hidden) return
     // dt computed from a cached timestamp; clamped to avoid a huge spike after
     // a tab becomes visible again.
     const dt = this.lastTime < 0 ? 1 / 60 : Math.min((time - this.lastTime) / 1000, 0.1)
@@ -685,14 +1459,16 @@ export class Viewer {
     this.animation.update(dt)
     this.controls.update()
     // Keep the selection bounding box in sync (Story 6.3) using the reused Box3.
-    const selected = this.selectedObject
-    if (selected && this.ground.boxHelper.visible) {
-      this.ground.boxHelper.box.setFromObject(selected)
+    const boundsRoot = this.selectedObject ?? this.model
+    if (boundsRoot && this.ground.boxHelper.visible) {
+      this.ground.boxHelper.box.setFromObject(boundsRoot)
     }
-    this.renderer.render(this.scene, this.cameras.active)
+    const camera = this.activeRenderCamera
+    this.renderer.render(this.scene, camera)
+    this.lastDrawCalls = this.renderer.info.render.calls
     const width = this.host.clientWidth || this.renderer.domElement.width
     const height = this.host.clientHeight || this.renderer.domElement.height
-    this.gizmo.render(this.renderer, this.cameras.active, width, height)
+    this.gizmo.render(this.renderer, camera, width, height)
     this.hud.tick(dt)
   }
 
@@ -714,6 +1490,7 @@ export class Viewer {
   }
 
   private applyResize(): void {
+    if (!this.booted || this.activeCapture || this.contextLost) return
     const width = this.host.clientWidth
     const height = this.host.clientHeight
     this.renderer.setSize(Math.max(width, 1), Math.max(height, 1), false)
@@ -722,6 +1499,41 @@ export class Viewer {
 
   private onVisibilityChange = (): void => {
     // Loop resumes automatically via setAnimationLoop when visible again.
+  }
+
+  private onContextLost = (event: Event): void => {
+    event.preventDefault()
+    if (this.disposed) return
+    this.contextLost = true
+    this.interruptedCapture = this.activeCapture
+    this.options.onStatus?.(
+      'graphics context lost — waiting to restore, or reload the viewer',
+      'warning',
+    )
+  }
+
+  private onContextRestored = (): void => {
+    if (this.disposed || !this.contextLost) return
+    this.contextLost = false
+    this.lastTime = -1
+    if (this.renderer instanceof THREE.WebGLRenderer) {
+      this.envResolver?.dispose()
+      this.envResolver = new EnvironmentResolver(new THREE.PMREMGenerator(this.renderer))
+      if (this.projectEnv) {
+        this.projectEnv.target.dispose()
+        try {
+          this.projectEnv.target = this.envResolver.generateProjectTarget(this.projectEnv.source)
+        } catch {
+          this.projectEnv.source.dispose()
+          this.projectEnv = null
+          this.useProjectEnv = false
+        }
+      }
+    }
+    this.renderer.shadowMap.needsUpdate = true
+    this.options.onContextRestored?.()
+    this.applyResize()
+    this.options.onStatus?.('graphics context restored', 'ok')
   }
 
   /**
@@ -737,29 +1549,51 @@ export class Viewer {
    */
   private disposeModel(): void {
     if (!this.model) return
-    this.scene.remove(this.model)
     this.animation.dispose()
     this.lastStats = null
+    this.lastDrawCalls = null
     this.lastSize.set(0, 0, 0)
-    this.model.traverse((obj) => {
-      const mesh = obj as THREE.Mesh
-      if (!mesh.isMesh) return
-      mesh.geometry?.dispose()
-      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
-      for (const mat of materials) mat?.dispose()
-      const overrides = mesh.userData._ov as Record<string, THREE.Material> | undefined
-      if (overrides) {
-        for (const mode of Object.values(overrides)) mode?.dispose()
-      }
-    })
+    releaseModelResources(this.ownedModelRoots, this.borrowedTextures())
+    this.ownedModelRoots = []
+    this.previewAuthoredCamera(null)
+    this.modelLights.clear()
     this.model = null
+    this.source = null
+    this.tree = []
+    this.objectIds.clear()
+    this.authoredNodes.clear()
+    this.fileName = ''
+  }
+
+  private borrowedTextures(): Set<THREE.Texture> {
+    const textures = new Set<THREE.Texture>()
+    if (this.matcapTexture) textures.add(this.matcapTexture)
+    if (this.scene.environment) textures.add(this.scene.environment)
+    if (this.projectEnv) {
+      textures.add(this.projectEnv.source)
+      textures.add(this.projectEnv.target.texture)
+    }
+    return textures
   }
 
   dispose(): void {
     if (this.disposed) return
     this.disposed = true
     this.booted = false
+    this.loadSeq++
+    this.activeLoad?.abort()
+    this.activeLoad = null
+    this.activeCapture = null
+    this.captureAspect = null
+    this.interruptedCapture = null
     this.renderer?.setAnimationLoop(null)
+    this.renderer?.domElement.removeEventListener('webglcontextlost', this.onContextLost)
+    this.renderer?.domElement.removeEventListener('webglcontextrestored', this.onContextRestored)
+    this.renderer?.domElement.removeEventListener('pointerdown', this.onPickDown)
+    this.renderer?.domElement.removeEventListener('pointermove', this.onPickMove)
+    this.renderer?.domElement.removeEventListener('pointerup', this.onPickUp)
+    this.renderer?.domElement.removeEventListener('pointercancel', this.cancelPick)
+    this.cancelPick()
     this.disposeModel()
     this.resizeObserver?.disconnect()
     this.resizeObserver = null
@@ -782,16 +1616,29 @@ export class Viewer {
     this.ground?.catcher.geometry?.dispose()
     ;(this.ground?.catcher.material as THREE.Material)?.dispose()
     this.ground?.contact.geometry?.dispose()
-    ;(this.ground?.contact.material as THREE.Material)?.dispose()
+    const contactMaterial = this.ground?.contact.material as THREE.MeshBasicMaterial | undefined
+    contactMaterial?.map?.dispose()
+    contactMaterial?.dispose()
+    this.ground?.boxHelper.dispose()
+    this.lights?.key.shadow.dispose()
+    this.lightStage.clear()
+    this.scene.clear()
     this.envResolver?.dispose()
     this.envResolver = null
+    this.projectEnvLoad++
+    this.projectEnv?.target.dispose()
+    this.projectEnv?.source.dispose()
+    this.projectEnv = null
+    this.useProjectEnv = false
     for (const parser of this.parsers.values()) parser.dispose()
     this.parsers.clear()
     this.matcapTexture?.dispose()
     this.matcapTexture = null
     this.animation.dispose()
     // Release the WebGL context (Story 5.5); the FakeRenderer ignores this.
-    ;(this.renderer as ViewerRenderer & { forceContextLoss?: () => void }).forceContextLoss?.()
+    ;(
+      this.renderer as (ViewerRenderer & { forceContextLoss?: () => void }) | undefined
+    )?.forceContextLoss?.()
   }
 }
 

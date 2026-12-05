@@ -1,0 +1,20 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "viewer-files",
+  "description": "Allow the viewer window to read and write files within the native dialog's selected paths.",
+  "windows": ["main"],
+  "permissions": [
+    "core:path:allow-basename",
+    "core:path:allow-dirname",
+    "core:path:allow-join",
+    "core:path:allow-resolve",
+    "dialog:allow-open",
+    "dialog:allow-save",
+    "fs:allow-read-file",
+    "fs:allow-lstat",
+    "fs:allow-stat",
+    "fs:allow-write-file",
+    "updater:allow-check",
+    "updater:allow-download-and-install"
+  ]
+}

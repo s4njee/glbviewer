@@ -1,3 +1,7 @@
+.shell-panel[data-panel='scene-graph'] {
+  padding-inline-end: 8px;
+}
+
 .scene-graph {
   display: flex;
   flex-direction: column;
@@ -43,6 +47,7 @@
   flex: 1 1 0;
   min-height: 0;
   overflow-y: auto;
+  padding-inline-end: 4px;
 }
 
 .tree-cap {
@@ -50,4 +55,27 @@
   font-family: var(--font-mono);
   font-size: 9.5px;
   color: var(--muted);
+}
+
+.tree-tools {
+  padding: 5px 8px;
+}
+
+.tree-tools input {
+  width: 100%;
+  min-width: 0;
+  color: var(--text-primary);
+  background: var(--input);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-3);
+  padding: 3px 5px;
+  font: 11px var(--font-ui);
+}
+
+.tree-tools input:focus-visible {
+  outline: 1px solid var(--accent);
+}
+
+.tree-more {
+  margin: 6px 8px;
 }
