@@ -1,0 +1,9 @@
+{
+  "bundle": {
+    "linux": {
+      "deb": {
+        "desktopTemplate": "com.s4njee.glbviewer.desktop"
+      }
+    }
+  }
+}

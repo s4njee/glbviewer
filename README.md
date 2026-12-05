@@ -16,6 +16,7 @@
 </p>
 
 <p align="center">
+  <a href="#downloads"><strong>Download</strong></a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#screenshots">Screenshots</a> ·
   <a href="#keyboard-shortcuts">Shortcuts</a> ·
@@ -25,6 +26,16 @@
 [![The GLB Viewer desktop app showing the Asteria drone under studio lighting between the scene graph and lighting controls](docs/screenshots/desktop-look.png)](docs/screenshots/desktop-look.png)
 
 Open a model, check how it renders, and bring the look back into your three.js project. GLB Viewer is for inspecting and presenting assets. It doesn’t edit the source model.
+
+## Downloads
+
+| Platform                            | Installer                                                                                                                                                                                                        |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Linux (x64)**                     | [AppImage](https://github.com/s4njee/glbviewer/releases/latest/download/GLB-Viewer-linux-x64.AppImage) · [Debian package](https://github.com/s4njee/glbviewer/releases/latest/download/GLB-Viewer-linux-x64.deb) |
+| **Windows (x64)**                   | [Setup executable](https://github.com/s4njee/glbviewer/releases/latest/download/GLB-Viewer-windows-x64-setup.exe)                                                                                                |
+| **macOS (Apple silicon and Intel)** | [Universal disk image](https://github.com/s4njee/glbviewer/releases/latest/download/GLB-Viewer-macos-universal.dmg)                                                                                              |
+
+See the [latest GitHub release](https://github.com/s4njee/glbviewer/releases/latest) for release notes and SHA-256 checksums.
 
 ## Features
 

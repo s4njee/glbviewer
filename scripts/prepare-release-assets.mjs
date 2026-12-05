@@ -42,7 +42,7 @@ try {
   const native = await readFile(join(root, 'vendor', 'notices', 'native-rust-linux.txt'), 'utf8')
   const lock = await readFile(join(root, 'src-tauri', 'Cargo.lock'))
   const lockHash = createHash('sha256').update(lock).digest('hex')
-  if (!native.split('\n').includes(`Viewer Cargo.lock SHA-256: ${lockHash}`)) {
+  if (!native.split(/\r?\n/).includes(`Viewer Cargo.lock SHA-256: ${lockHash}`)) {
     throw new Error(
       'Update the Linux Rust notices for the current Cargo.lock using scripts/native-notices.mjs.',
     )
