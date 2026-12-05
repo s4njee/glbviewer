@@ -121,6 +121,7 @@ The SolidJS interface and framework-free TypeScript viewer core are shared acros
 
 - [Backlog](backlog.md) for planned work
 - [Linux release checks](docs/p0-progress.md) and [P1 verification](docs/p1-progress.md) for test coverage and platform limits
+- [Desktop release workflow](docs/releases.md) for testing and publishing GitHub downloads
 - [Signed updates](docs/signed-updates.md) for building and testing AppImage updates
 - [Bundled component notices](docs/notices-inventory.md) for third-party assets and dependencies
 - [Screenshot capture guide](docs/screenshots/README.md) for refreshing the live gallery
